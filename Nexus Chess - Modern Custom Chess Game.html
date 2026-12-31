@@ -1,0 +1,3541 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Nexus Chess — Modern Custom 2D & 3D Chess</title>
+
+  <!-- Clean Modern Fonts (graceful system fallback when offline) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS & Three.js r128 -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      min-height: 100%;
+      overflow-x: hidden;
+      background: radial-gradient(circle at 12% 8%, rgba(56, 189, 248, 0.12), transparent 38%),
+                  radial-gradient(circle at 88% 92%, rgba(168, 85, 247, 0.12), transparent 40%),
+                  linear-gradient(160deg, #070b14 0%, #0d1322 55%, #080c16 100%);
+      color: #f1f5f9;
+      font-family: 'Inter', system-ui, sans-serif;
+    }
+
+    /* Modern Frosted Surface Cards */
+    .surface {
+      background: rgba(15, 23, 42, 0.76);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      box-shadow: 0 12px 34px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+
+    .surface-soft {
+      background: rgba(15, 23, 42, 0.56);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      transition: border-color 0.18s ease, transform 0.18s ease, background 0.18s ease;
+    }
+    .surface-soft:hover {
+      border-color: rgba(56, 189, 248, 0.42);
+      background: rgba(30, 41, 59, 0.68);
+    }
+
+    /* Tactile Modern Buttons */
+    .btn-primary {
+      background: linear-gradient(135deg, #0ea5e9 0%, #3b82f6 52%, #7c3aed 100%);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      box-shadow: 0 6px 18px rgba(14, 165, 233, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+      transition: transform 0.15s ease, filter 0.15s ease, box-shadow 0.15s ease;
+    }
+    .btn-primary:hover:not(:disabled) {
+      filter: brightness(1.08);
+      transform: translateY(-1px);
+      box-shadow: 0 10px 24px rgba(14, 165, 233, 0.42);
+    }
+    .btn-primary:active:not(:disabled) { transform: scale(0.98); }
+    .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .btn-accent {
+      background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+      border: 1px solid rgba(254, 243, 199, 0.38);
+      box-shadow: 0 6px 16px rgba(245, 158, 11, 0.28);
+      transition: transform 0.15s ease, filter 0.15s ease;
+    }
+    .btn-accent:hover:not(:disabled) { filter: brightness(1.06); transform: translateY(-1px); }
+    .btn-accent:active:not(:disabled) { transform: scale(0.98); }
+
+    .btn-ghost {
+      background: rgba(30, 41, 59, 0.65);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      transition: background 0.16s ease, border-color 0.16s ease, transform 0.14s ease;
+    }
+    .btn-ghost:hover:not(:disabled) {
+      background: rgba(51, 65, 85, 0.8);
+      border-color: rgba(56, 189, 248, 0.45);
+    }
+    .btn-ghost:active:not(:disabled) { transform: scale(0.97); }
+    .btn-ghost:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    /* Nav Active Pill */
+    .tab-btn.active {
+      background: rgba(14, 165, 233, 0.18);
+      border-color: rgba(56, 189, 248, 0.55);
+      color: #7dd3fc;
+    }
+
+    /* Smooth View Entrance */
+    .fade-in {
+      animation: fadeIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Canvas Host */
+    #threeHost {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      touch-action: none;
+    }
+    #threeHost canvas {
+      display: block;
+      width: 100% !important;
+      height: 100% !important;
+      outline: none;
+    }
+
+    /* 2D Board Grid */
+    .board-2d {
+      display: grid;
+      grid-template-columns: repeat(8, minmax(0, 1fr));
+      grid-template-rows: repeat(8, minmax(0, 1fr));
+      width: 100%;
+      height: 100%;
+      user-select: none;
+      touch-action: manipulation;
+    }
+    .sq-2d {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: filter 0.12s ease;
+      overflow: hidden;
+    }
+    .sq-2d:hover { filter: brightness(1.07); }
+    .sq-selected {
+      box-shadow: inset 0 0 0 3px #38bdf8, inset 0 0 20px rgba(56, 189, 248, 0.55) !important;
+    }
+    .sq-last {
+      box-shadow: inset 0 0 0 2px rgba(245, 158, 11, 0.78), inset 0 0 18px rgba(245, 158, 11, 0.34);
+    }
+    .sq-check {
+      background: radial-gradient(circle, rgba(244, 63, 94, 0.9) 0%, rgba(190, 18, 60, 0.45) 70%, transparent 100%) !important;
+      animation: pulseCheck 1s ease-in-out infinite;
+    }
+    @keyframes pulseCheck {
+      0%, 100% { filter: brightness(1); }
+      50% { filter: brightness(1.3); }
+    }
+    .legal-dot {
+      width: 28%;
+      height: 28%;
+      border-radius: 9999px;
+      background: rgba(56, 189, 248, 0.85);
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.8);
+      pointer-events: none;
+    }
+    .legal-ring {
+      position: absolute;
+      inset: 8%;
+      border-radius: 9999px;
+      border: 4px solid rgba(244, 63, 94, 0.88);
+      box-shadow: 0 0 10px rgba(244, 63, 94, 0.7);
+      pointer-events: none;
+    }
+
+    /* Piece pop-in animation in 2D */
+    .piece-pop {
+      animation: piecePop 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes piecePop {
+      0% { transform: scale(0.84); opacity: 0.7; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    /* 2D Procedural Texture Overlays */
+    .tex-wood { background-image: repeating-linear-gradient(24deg, rgba(0,0,0,0.08) 0px, rgba(0,0,0,0.08) 2px, transparent 2px, transparent 9px); }
+    .tex-marble { background-image: linear-gradient(125deg, rgba(255,255,255,0.16) 0%, transparent 38%, rgba(0,0,0,0.13) 58%, rgba(255,255,255,0.12) 80%, transparent 100%); }
+    .tex-cyber { background-image: linear-gradient(rgba(56,189,248,0.22) 1px, transparent 1px), linear-gradient(90deg, rgba(56,189,248,0.22) 1px, transparent 1px); background-size: 16px 16px; }
+    .tex-glass { background-image: linear-gradient(135deg, rgba(255,255,255,0.28) 0%, rgba(255,255,255,0.03) 45%, rgba(255,255,255,0.16) 100%); }
+    .tex-smooth { background-image: none; }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.35); }
+    ::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.35); border-radius: 9999px; }
+
+    /* Mobile bottom spacing */
+    .page-pad { padding-bottom: 5.2rem; }
+    @media (min-width: 768px) { .page-pad { padding-bottom: 1.5rem; } }
+  </style>
+</head>
+<body class="antialiased text-slate-100">
+
+  <!-- Toast Host -->
+  <div id="toastHost" class="fixed top-4 right-4 z-[90] flex flex-col gap-2 w-72 max-w-[90vw] pointer-events-none"></div>
+
+  <!-- Custom Modal Host (Never uses alert() or confirm()) -->
+  <div id="modalHost" class="fixed inset-0 z-[80] hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+    <div id="modalCard" class="surface rounded-2xl border border-sky-400/30 max-w-md w-full p-5 shadow-2xl fade-in max-h-[90vh] overflow-y-auto"></div>
+  </div>
+
+  <!-- Top Header Navigation -->
+  <header class="sticky top-0 z-40 surface border-b border-slate-700/40">
+    <div class="max-w-7xl mx-auto px-3 sm:px-5 h-14 flex items-center justify-between gap-2">
+      <!-- Brand -->
+      <button onclick="App.setTab('play')" class="flex items-center gap-2.5 text-left">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 via-blue-500 to-violet-600 flex items-center justify-center shadow-lg shadow-sky-500/25 text-lg text-white">♛</div>
+        <div class="leading-tight">
+          <div class="font-extrabold text-sm sm:text-base tracking-tight text-white">NEXUS <span class="text-sky-400">CHESS</span></div>
+          <div id="netBadgeText" class="text-[10px] font-mono text-slate-400 flex items-center gap-1.5">
+            <span id="netDot" class="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block"></span>
+            <span id="netStatusLabel">Offline Ready</span>
+          </div>
+        </div>
+      </button>
+
+      <!-- Desktop 4 Clean Tabs -->
+      <nav class="hidden md:flex items-center gap-1.5 bg-slate-900/70 p-1 rounded-xl border border-slate-800">
+        <button data-tab="play" onclick="App.setTab('play')" class="tab-btn active px-4 py-1.5 rounded-lg text-xs font-semibold border border-transparent text-slate-300 hover:text-white transition">♟ Play</button>
+        <button data-tab="online" onclick="App.setTab('online')" class="tab-btn px-4 py-1.5 rounded-lg text-xs font-semibold border border-transparent text-slate-300 hover:text-white transition">🌐 Online & Friends</button>
+        <button data-tab="customize" onclick="App.setTab('customize')" class="tab-btn px-4 py-1.5 rounded-lg text-xs font-semibold border border-transparent text-slate-300 hover:text-white transition">✦ Customize</button>
+        <button data-tab="saved" onclick="App.setTab('saved')" class="tab-btn px-4 py-1.5 rounded-lg text-xs font-semibold border border-transparent text-slate-300 hover:text-white transition">💾 Saved & Stats</button>
+      </nav>
+
+      <!-- Quick Controls: 2D/3D Toggle + Sound Toggle -->
+      <div class="flex items-center gap-1.5">
+        <button id="headerViewBtn" onclick="App.toggleViewMode()" class="btn-ghost px-3 py-1.5 rounded-xl text-xs font-mono font-bold text-sky-300">2D / 3D</button>
+        <button id="headerSoundBtn" onclick="App.toggleSound()" class="btn-ghost px-2.5 py-1.5 rounded-xl text-xs" title="Toggle Sound">🔊</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="max-w-7xl mx-auto px-3 sm:px-5 pt-4 page-pad">
+
+    <!-- ==================== TAB 1: PLAY (BOARD + CONTROLS) ==================== -->
+    <section id="view-play" class="fade-in">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+
+        <!-- Left / Main Board Column -->
+        <div class="lg:col-span-7 xl:col-span-8 flex flex-col gap-2.5">
+          <!-- Opponent Info + Timer -->
+          <div class="surface rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div id="topAvatar" class="w-9 h-9 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center text-lg shrink-0">♚</div>
+              <div class="min-w-0">
+                <div class="flex items-center gap-2">
+                  <span id="topName" class="text-sm font-bold text-white truncate">AI Computer</span>
+                  <span id="topSideBadge" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">BLACK</span>
+                </div>
+                <div id="topCaptured" class="text-xs text-slate-300 h-4 truncate"></div>
+              </div>
+            </div>
+            <div id="topClock" class="px-3.5 py-1.5 rounded-xl bg-slate-950 border border-slate-700 font-mono text-base font-bold text-slate-200 min-w-[78px] text-center">10:00</div>
+          </div>
+
+          <!-- Context Banner (Online Draw Offer / Waiting Room / Status) -->
+          <div id="statusBanner" class="hidden px-3.5 py-2.5 rounded-xl bg-sky-500/15 border border-sky-400/35 text-xs flex flex-wrap items-center justify-between gap-2">
+            <span id="statusBannerText" class="font-semibold text-sky-200"></span>
+            <div id="statusBannerActions" class="flex items-center gap-1.5"></div>
+          </div>
+
+          <!-- Interactive 2D/3D Board Frame -->
+          <div id="playBoardSlot" class="w-full aspect-square max-h-[68vh] lg:max-h-[73vh] mx-auto rounded-2xl overflow-hidden surface border border-sky-500/25 relative"></div>
+
+          <!-- Your Info + Turn Pill + Timer -->
+          <div class="surface rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div id="botAvatar" class="w-9 h-9 rounded-xl bg-sky-500/20 border border-sky-400/40 flex items-center justify-center text-lg shrink-0">♔</div>
+              <div class="min-w-0">
+                <div class="flex items-center gap-2">
+                  <span id="botName" class="text-sm font-bold text-white truncate">You</span>
+                  <span id="botSideBadge" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300">WHITE</span>
+                </div>
+                <div id="botCaptured" class="text-xs text-slate-300 h-4 truncate"></div>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="turnBadge" class="px-2.5 py-1 rounded-full text-[10px] sm:text-xs font-mono font-bold bg-sky-500/15 text-sky-300 border border-sky-400/35">WHITE TURN</span>
+              <div id="botClock" class="px-3.5 py-1.5 rounded-xl bg-slate-950 border border-sky-500/40 font-mono text-base font-bold text-sky-200 min-w-[78px] text-center">10:00</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Sidebar: Simple Match Setup + Live Controls -->
+        <div class="lg:col-span-5 xl:col-span-4 flex flex-col gap-3">
+
+          <!-- Quick Mode Switcher Card -->
+          <div class="surface rounded-2xl p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <h2 class="font-bold text-sm text-white">Game Mode</h2>
+              <span id="activeModeTag" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30">VS AI</span>
+            </div>
+
+            <!-- 4 Core Modes Grid -->
+            <div class="grid grid-cols-2 gap-2">
+              <button onclick="App.openNewMatchModal('ai')" class="surface-soft rounded-xl p-2.5 text-left">
+                <div class="text-base">🤖</div>
+                <div class="text-xs font-bold text-white mt-0.5">AI Computer</div>
+                <div class="text-[10px] text-slate-400">Offline • 4 Levels</div>
+              </button>
+              <button onclick="App.openNewMatchModal('offline2p')" class="surface-soft rounded-xl p-2.5 text-left">
+                <div class="text-base">👥</div>
+                <div class="text-xs font-bold text-white mt-0.5">Offline 2-Player</div>
+                <div class="text-[10px] text-slate-400">Pass & Play</div>
+              </button>
+              <button onclick="App.setTab('online')" class="surface-soft rounded-xl p-2.5 text-left">
+                <div class="text-base">🤝</div>
+                <div class="text-xs font-bold text-white mt-0.5">Play Friends</div>
+                <div class="text-[10px] text-slate-400">Room Code Invite</div>
+              </button>
+              <button onclick="App.setTab('online'); App.quickMatchClick();" class="surface-soft rounded-xl p-2.5 text-left">
+                <div class="text-base">🌐</div>
+                <div class="text-xs font-bold text-white mt-0.5">Online Match</div>
+                <div class="text-[10px] text-slate-400">Real-Time Play</div>
+              </button>
+            </div>
+          </div>
+
+          <!-- Active Room Code Share Strip (shown in Online/Friend Room) -->
+          <div id="roomShareCard" class="hidden surface rounded-2xl p-3.5 border border-violet-500/35 space-y-2">
+            <div class="flex items-center justify-between">
+              <div>
+                <div class="text-[10px] font-mono uppercase text-violet-300">Room Code</div>
+                <div id="roomCodeLabel" class="font-mono font-bold text-lg tracking-widest text-white">------</div>
+              </div>
+              <div class="flex gap-1.5">
+                <button onclick="App.copyText(App.roomCode, 'Room code copied!')" class="btn-ghost px-3 py-1.5 rounded-lg text-xs">Copy</button>
+                <button onclick="App.copyInviteLink()" class="btn-primary px-3 py-1.5 rounded-lg text-xs font-bold text-white">Invite Link</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Match Controls + Move History -->
+          <div class="surface rounded-2xl p-4 flex flex-col gap-3">
+            <!-- Quick Action Row -->
+            <div class="grid grid-cols-4 gap-1.5">
+              <button onclick="App.flipBoard()" class="btn-ghost py-2 rounded-xl text-xs font-medium" title="Flip Board">⇅ Flip</button>
+              <button id="btnUndo" onclick="App.undoMove()" class="btn-ghost py-2 rounded-xl text-xs font-medium" title="Undo Move">↶ Undo</button>
+              <button id="btnHint" onclick="App.showHint()" class="btn-ghost py-2 rounded-xl text-xs font-medium text-sky-300" title="Suggest Move">💡 Hint</button>
+              <button onclick="App.setTab('customize')" class="btn-ghost py-2 rounded-xl text-xs font-medium text-amber-300" title="Customize">✦ Style</button>
+            </div>
+
+            <!-- 3D Camera Angles (visible only in 3D mode) -->
+            <div id="camAnglesRow" class="flex items-center justify-between gap-1.5 bg-slate-950/60 p-1.5 rounded-xl border border-slate-800 text-[11px]">
+              <span class="text-slate-400 px-1.5 font-mono">3D Cam</span>
+              <div class="flex gap-1">
+                <button onclick="App.setCamera('front')" class="btn-ghost px-2.5 py-1 rounded-lg">Front</button>
+                <button onclick="App.setCamera('top')" class="btn-ghost px-2.5 py-1 rounded-lg">Top</button>
+                <button onclick="App.setCamera('side')" class="btn-ghost px-2.5 py-1 rounded-lg">Side</button>
+              </div>
+            </div>
+
+            <!-- Move List -->
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <span class="text-[11px] font-mono uppercase tracking-wider text-slate-400">Moves</span>
+                <div class="flex gap-2">
+                  <button onclick="App.copyText(App.engine.toFEN(), 'FEN copied!')" class="text-[11px] font-mono text-sky-400 hover:underline">FEN</button>
+                  <button onclick="App.copyText(App.engine.toPGN(App.whiteName, App.blackName), 'PGN copied!')" class="text-[11px] font-mono text-violet-400 hover:underline">PGN</button>
+                </div>
+              </div>
+              <div id="moveList" class="h-44 overflow-y-auto bg-slate-950/70 rounded-xl border border-slate-800 p-2 font-mono text-xs space-y-0.5"></div>
+            </div>
+
+            <!-- Live Room Chat (visible only in Online/Friend matches) -->
+            <div id="chatBoxWrap" class="hidden flex-col gap-1.5">
+              <div id="chatLog" class="h-24 overflow-y-auto bg-slate-950/70 rounded-xl border border-slate-800 p-2 text-xs space-y-1"></div>
+              <div class="flex gap-1.5">
+                <input id="chatInp" type="text" placeholder="Say hello..." onkeydown="if(event.key==='Enter')App.sendChat()" class="flex-1 min-w-0 bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white outline-none focus:border-sky-400" />
+                <button onclick="App.sendChat()" class="btn-primary px-3 py-1.5 rounded-xl text-xs font-bold text-white">Send</button>
+              </div>
+            </div>
+
+            <!-- Bottom Game Buttons -->
+            <div class="grid grid-cols-3 gap-2">
+              <button onclick="App.rematch()" class="btn-ghost py-2 rounded-xl text-xs font-semibold text-white">↻ Restart</button>
+              <button id="btnDraw" onclick="App.offerDraw()" class="btn-ghost py-2 rounded-xl text-xs font-semibold text-amber-300">½ Draw</button>
+              <button id="btnResign" onclick="App.confirmResign()" class="btn-ghost py-2 rounded-xl text-xs font-semibold text-rose-300 border-rose-500/30">⚑ Resign</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: ONLINE & PLAY WITH FRIENDS ==================== -->
+    <section id="view-online" class="hidden fade-in max-w-5xl mx-auto space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 class="text-2xl font-extrabold text-white">Online & Play with Friends</h1>
+          <p id="onlineSubtitle" class="text-xs text-slate-400 mt-0.5">Real-time synchronized moves, chess clocks, and private room codes.</p>
+        </div>
+        <button onclick="App.setTab('play')" class="btn-ghost px-3.5 py-2 rounded-xl text-xs font-semibold">← Back to Board</button>
+      </div>
+
+      <!-- Clear Transport Banner -->
+      <div id="transportInfoBox" class="rounded-2xl p-4 bg-sky-500/10 border border-sky-400/30 text-xs text-sky-100 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <strong id="transportTitle" class="block text-sky-300 mb-0.5">Real-Time Sync Ready</strong>
+          <span id="transportDesc">Create a room code to play live with a friend, or queue for an online opponent. Offline AI & 2-Player work without internet.</span>
+        </div>
+        <button onclick="App.openNewMatchModal('offline2p')" class="btn-accent px-3.5 py-2 rounded-xl text-xs font-bold text-slate-950 shrink-0">Same-Device 2P</button>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <!-- Play with Friends (Room Codes) -->
+        <div class="surface rounded-2xl p-5 space-y-4 border border-violet-500/25">
+          <div class="flex items-center justify-between">
+            <h2 class="font-bold text-base text-white">🤝 Play with a Friend</h2>
+            <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-violet-500/20 text-violet-300">PRIVATE ROOM</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="text-[11px] text-slate-400 block mb-1">Time Control</label>
+              <select id="friendTimeSelect" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+                <option value="180+2">Blitz 3+2</option>
+                <option value="300+0">Blitz 5+0</option>
+                <option value="600+0" selected>Rapid 10+0</option>
+                <option value="900+10">Classical 15+10</option>
+                <option value="0">Unlimited</option>
+              </select>
+            </div>
+            <div>
+              <label class="text-[11px] text-slate-400 block mb-1">Your Name</label>
+              <input id="onlineNameInp" type="text" maxlength="18" onchange="App.setPlayerName(this.value)" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+            </div>
+          </div>
+
+          <button onclick="App.createFriendRoom()" class="btn-primary w-full py-3 rounded-xl text-xs font-bold text-white">Create Room & Copy Invite Code</button>
+
+          <div class="border-t border-slate-700/60 pt-3.5">
+            <label class="text-[11px] text-slate-400 block mb-1.5">Have a Friend's Code?</label>
+            <div class="flex gap-2">
+              <input id="joinCodeInp" type="text" maxlength="8" placeholder="Enter 6-letter code" onkeydown="if(event.key==='Enter')App.joinFriendRoom()" class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-sm font-mono uppercase tracking-widest text-white outline-none focus:border-sky-400" />
+              <button onclick="App.joinFriendRoom()" class="btn-accent px-5 py-2.5 rounded-xl text-xs font-bold text-slate-950">Join</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Online Quick Matchmaking -->
+        <div class="surface rounded-2xl p-5 space-y-4 border border-sky-500/25 flex flex-col">
+          <div class="flex items-center justify-between">
+            <h2 class="font-bold text-base text-white">🌐 Online Matchmaking</h2>
+            <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-sky-500/20 text-sky-300">REAL-TIME</span>
+          </div>
+          <p class="text-xs text-slate-400 leading-relaxed">
+            Match automatically with another live player on the same time control. Moves and chess clocks stay synchronized automatically.
+          </p>
+          <div>
+            <label class="text-[11px] text-slate-400 block mb-1">Match Timer</label>
+            <select id="mmTimeSelect" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white">
+              <option value="180+2">Blitz 3+2</option>
+              <option value="300+0">Blitz 5+0</option>
+              <option value="600+0" selected>Rapid 10+0</option>
+            </select>
+          </div>
+          <div class="mt-auto space-y-2">
+            <button id="mmStartBtn" onclick="App.toggleMatchmaking()" class="btn-primary w-full py-3 rounded-xl text-xs font-bold text-white">Find Live Opponent</button>
+            <div id="mmQueueBox" class="hidden p-3 rounded-xl bg-sky-500/15 border border-sky-400/35 text-xs text-sky-200 flex items-center justify-between gap-2">
+              <span class="flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-sky-400 animate-ping"></span> Searching for player...</span>
+              <button onclick="App.cancelMatchmaking()" class="text-rose-300 font-semibold underline">Cancel</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Active Live Rooms List -->
+      <div class="surface rounded-2xl p-5 space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="font-bold text-sm text-white">Open Rooms & Reconnect</h3>
+          <button onclick="App.refreshOnlineRooms()" class="btn-ghost px-3 py-1.5 rounded-lg text-xs">⟳ Refresh</button>
+        </div>
+        <div id="openRoomsList" class="space-y-2"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: CUSTOMIZE PIECES & BOARD ==================== -->
+    <section id="view-customize" class="hidden fade-in">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div>
+          <h1 class="text-xl sm:text-2xl font-extrabold text-white">✦ Customize Pieces & Board</h1>
+          <p class="text-xs text-slate-400">Personalize designs, colors, textures, and 2D/3D visuals — updates live.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="App.toggleViewMode()" class="btn-ghost px-3.5 py-2 rounded-xl text-xs font-mono text-sky-300">View: <span id="customViewLbl">2D</span></button>
+          <button onclick="App.promptSaveDesign()" class="btn-primary px-4 py-2 rounded-xl text-xs font-bold text-white">💾 Save Design</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <!-- Live Preview Board -->
+        <div class="lg:col-span-6 xl:col-span-7 surface rounded-2xl p-3 border border-sky-500/25 lg:sticky lg:top-20">
+          <div class="flex items-center justify-between pb-2 px-1 text-xs">
+            <span id="activeDesignBadge" class="font-mono text-sky-300">Active: Midnight Modern</span>
+            <button onclick="App.setTab('play')" class="text-sky-400 hover:underline font-semibold">Play with this design →</button>
+          </div>
+          <div id="customBoardSlot" class="w-full aspect-square max-h-[62vh] mx-auto rounded-xl overflow-hidden bg-slate-950 border border-slate-800 relative"></div>
+        </div>
+
+        <!-- Clean Customization Controls -->
+        <div class="lg:col-span-6 xl:col-span-5 surface rounded-2xl p-4 space-y-4">
+          <div class="grid grid-cols-2 gap-1.5 bg-slate-950/70 p-1 rounded-xl border border-slate-800">
+            <button id="cTabPieces" onclick="App.setCustomSubtab('pieces')" class="py-2 rounded-lg text-xs font-bold bg-sky-500/20 text-sky-300 border border-sky-400/40">♟ Chess Pieces</button>
+            <button id="cTabBoard" onclick="App.setCustomSubtab('board')" class="py-2 rounded-lg text-xs font-bold text-slate-400 hover:text-white border border-transparent">▦ Chess Board</button>
+          </div>
+
+          <div id="customControlsHost" class="space-y-4"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: SAVED DESIGNS & STATS ==================== -->
+    <section id="view-saved" class="hidden fade-in max-w-5xl mx-auto space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 class="text-2xl font-extrabold text-white">💾 Saved Designs & Profile</h1>
+          <p class="text-xs text-slate-400 mt-0.5">Switch between saved piece & board themes anytime — stored locally for offline use.</p>
+        </div>
+        <div class="flex gap-2">
+          <button onclick="App.exportDesignJSON()" class="btn-ghost px-3 py-2 rounded-xl text-xs">Export Current</button>
+          <label class="btn-ghost px-3 py-2 rounded-xl text-xs cursor-pointer">
+            Import JSON <input type="file" accept=".json" onchange="App.importDesignJSON(event)" class="hidden" />
+          </label>
+        </div>
+      </div>
+
+      <!-- Profile & Record Strip -->
+      <div class="surface rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-sky-400 to-violet-600 flex items-center justify-center text-2xl">♛</div>
+          <div>
+            <label class="text-[10px] font-mono uppercase text-slate-400 block">Player Name</label>
+            <div class="flex items-center gap-2 mt-0.5">
+              <input id="profileNameInp" type="text" maxlength="18" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-sm font-bold text-white w-40" />
+              <button onclick="App.setPlayerName(document.getElementById('profileNameInp').value)" class="btn-primary px-3 py-1 rounded-lg text-xs font-bold text-white">Save</button>
+            </div>
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-2.5 w-full sm:w-auto text-center">
+          <div class="bg-slate-950/70 border border-slate-800 rounded-xl px-4 py-2"><div class="text-[10px] text-slate-400">Wins</div><div id="statWins" class="font-mono font-bold text-emerald-400 text-lg">0</div></div>
+          <div class="bg-slate-950/70 border border-slate-800 rounded-xl px-4 py-2"><div class="text-[10px] text-slate-400">Draws</div><div id="statDraws" class="font-mono font-bold text-amber-300 text-lg">0</div></div>
+          <div class="bg-slate-950/70 border border-slate-800 rounded-xl px-4 py-2"><div class="text-[10px] text-slate-400">Losses</div><div id="statLosses" class="font-mono font-bold text-rose-400 text-lg">0</div></div>
+        </div>
+      </div>
+
+      <!-- Saved Custom Designs -->
+      <div class="surface rounded-2xl p-5 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="font-bold text-sm text-white">Your Saved Custom Designs</h2>
+          <button onclick="App.promptSaveDesign()" class="btn-primary px-3.5 py-1.5 rounded-xl text-xs font-bold text-white">+ Save Current</button>
+        </div>
+        <div id="savedCustomGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+      </div>
+
+      <!-- Built-In Curated Presets -->
+      <div class="surface rounded-2xl p-5 space-y-3">
+        <h2 class="font-bold text-sm text-white">Built-In Themes (1-Tap Apply)</h2>
+        <div id="builtInGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+      </div>
+
+      <!-- Match History -->
+      <div class="surface rounded-2xl p-5 space-y-3">
+        <h2 class="font-bold text-sm text-white">Recent Matches</h2>
+        <div id="historyList" class="space-y-2"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Mobile Bottom Navigation Bar -->
+  <nav class="md:hidden fixed bottom-0 left-0 right-0 z-40 surface border-t border-slate-700/60 px-2 py-1.5 grid grid-cols-4 gap-1">
+    <button data-tab="play" onclick="App.setTab('play')" class="tab-btn active flex flex-col items-center py-1.5 rounded-xl border border-transparent text-[11px] text-slate-300">
+      <span class="text-base leading-none mb-0.5">♟</span><span>Play</span>
+    </button>
+    <button data-tab="online" onclick="App.setTab('online')" class="tab-btn flex flex-col items-center py-1.5 rounded-xl border border-transparent text-[11px] text-slate-300">
+      <span class="text-base leading-none mb-0.5">🌐</span><span>Online</span>
+    </button>
+    <button data-tab="customize" onclick="App.setTab('customize')" class="tab-btn flex flex-col items-center py-1.5 rounded-xl border border-transparent text-[11px] text-slate-300">
+      <span class="text-base leading-none mb-0.5">✦</span><span>Style</span>
+    </button>
+    <button data-tab="saved" onclick="App.setTab('saved')" class="tab-btn flex flex-col items-center py-1.5 rounded-xl border border-transparent text-[11px] text-slate-300">
+      <span class="text-base leading-none mb-0.5">💾</span><span>Saved</span>
+    </button>
+  </nav>
+
+  <!-- Single Shared Interactive Board Container (moved cleanly between Play & Customize) -->
+  <div id="sharedBoard" class="w-full h-full relative">
+    <div id="threeHost" class="hidden w-full h-full"></div>
+    <div id="board2DHost" class="w-full h-full flex items-center justify-center p-2 sm:p-3"></div>
+    <div id="aiBadge" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-20 px-3.5 py-1.5 rounded-full surface border border-sky-400/50 text-xs font-mono text-sky-200 flex items-center gap-2 pointer-events-none">
+      <span class="w-2 h-2 rounded-full bg-sky-400 animate-ping"></span> AI Thinking...
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- CORE SELF-CONTAINED CHESS ENGINE, 2D/3D RENDERER, CUSTOMIZER & APP    -->
+  <!-- ===================================================================== -->
+  <script>
+    'use strict';
+
+    /* =====================================================================
+     * 1. SYNTHESIZED SOUND EFFECTS (Web Audio API — Zero External Audio)
+     * ===================================================================== */
+    const SoundFX = {
+      ctx: null,
+      enabled: true,
+
+      getCtx() {
+        if (!this.enabled) return null;
+        if (!this.ctx && (window.AudioContext || window.webkitAudioContext)) {
+          this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+        return this.ctx;
+      },
+
+      beep(f1, f2, dur, type = 'sine', vol = 0.07, delay = 0) {
+        const ctx = this.getCtx();
+        if (!ctx) return;
+        try {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(f1, ctx.currentTime + delay);
+          if (f2 !== f1) osc.frequency.exponentialRampToValueAtTime(Math.max(25, f2), ctx.currentTime + delay + dur);
+          gain.gain.setValueAtTime(0.001, ctx.currentTime + delay);
+          gain.gain.linearRampToValueAtTime(vol, ctx.currentTime + delay + 0.012);
+          gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + delay + dur);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + delay);
+          osc.stop(ctx.currentTime + delay + dur + 0.02);
+        } catch (e) {}
+      },
+
+      move() { this.beep(260, 120, 0.08, 'triangle', 0.11); this.beep(520, 320, 0.04, 'sine', 0.04); },
+      capture() { this.beep(190, 65, 0.14, 'sawtooth', 0.08); this.beep(640, 220, 0.1, 'triangle', 0.08, 0.01); },
+      check() { this.beep(620, 620, 0.12, 'triangle', 0.09); this.beep(880, 780, 0.18, 'sine', 0.07, 0.07); },
+      castle() { this.move(); setTimeout(() => this.move(), 100); },
+      win() { [523, 659, 784, 1046].forEach((n, i) => this.beep(n, n, 0.28, 'triangle', 0.08, i * 0.1)); },
+      click() { this.beep(560, 420, 0.04, 'sine', 0.025); }
+    };
+
+    /* =====================================================================
+     * 2. COMPLETE OFFICIAL-RULES CHESS ENGINE (FIDE Rules + AI Computer)
+     * ===================================================================== */
+    const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+    const PIECE_VALUES = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
+    const GLYPHS = {
+      w: { k: '♔', q: '♕', r: '♖', b: '♗', n: '♘', p: '♙' },
+      b: { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' }
+    };
+
+    const PST = {
+      p: [0,0,0,0,0,0,0,0, 50,50,50,50,50,50,50,50, 10,10,20,30,30,20,10,10, 5,5,10,26,26,10,5,5, 0,0,0,22,22,0,0,0, 5,-5,-10,0,0,-10,-5,5, 5,10,10,-20,-20,10,10,5, 0,0,0,0,0,0,0,0],
+      n: [-50,-40,-30,-30,-30,-30,-40,-50, -40,-20,0,0,0,0,-20,-40, -30,0,12,16,16,12,0,-30, -30,5,16,22,22,16,5,-30, -30,0,16,22,22,16,0,-30, -30,5,12,16,16,12,5,-30, -40,-20,0,5,5,0,-20,-40, -50,-40,-30,-30,-30,-30,-40,-50],
+      b: [-20,-10,-10,-10,-10,-10,-10,-20, -10,0,0,0,0,0,0,-10, -10,0,6,10,10,6,0,-10, -10,6,6,12,12,6,6,-10, -10,0,10,12,12,10,0,-10, -10,10,10,10,10,10,10,-10, -10,6,0,0,0,0,6,-10, -20,-10,-10,-10,-10,-10,-10,-20],
+      r: [0,0,0,0,0,0,0,0, 5,10,10,10,10,10,10,5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, -5,0,0,0,0,0,0,-5, 0,0,0,6,6,0,0,0],
+      q: [-20,-10,-10,-5,-5,-10,-10,-20, -10,0,0,0,0,0,0,-10, -10,0,5,5,5,5,0,-10, -5,0,5,5,5,5,0,-5, 0,0,5,5,5,5,0,-5, -10,5,5,5,5,5,0,-10, -10,0,5,0,0,0,0,-10, -20,-10,-10,-5,-5,-10,-10,-20],
+      k: [-30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -20,-30,-30,-40,-40,-30,-30,-20, -10,-20,-20,-20,-20,-20,-20,-10, 20,20,0,0,0,0,20,20, 20,30,10,0,0,10,30,20]
+    };
+
+    class ChessEngine {
+      constructor(fen) {
+        this._nextId = 1;
+        this.reset();
+        if (fen) this.loadFEN(fen);
+      }
+
+      reset() {
+        this._nextId = 1;
+        this.loadFEN('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
+      }
+
+      loadFEN(fen) {
+        const parts = fen.trim().split(/\s+/);
+        if (parts.length < 4) return false;
+        const rows = parts[0].split('/');
+        if (rows.length !== 8) return false;
+
+        this.board = Array.from({ length: 8 }, () => Array(8).fill(null));
+        for (let r = 0; r < 8; r++) {
+          let c = 0;
+          for (const ch of rows[r]) {
+            if (ch >= '1' && ch <= '8') c += parseInt(ch, 10);
+            else {
+              const color = ch === ch.toUpperCase() ? 'w' : 'b';
+              const type = ch.toLowerCase();
+              if (!'pnbrqk'.includes(type) || c > 7) return false;
+              this.board[r][c] = { type, color, id: `p${this._nextId++}` };
+              c++;
+            }
+          }
+          if (c !== 8) return false;
+        }
+        this.turn = parts[1] === 'b' ? 'b' : 'w';
+        const cs = parts[2] || '-';
+        this.castling = { wK: cs.includes('K'), wQ: cs.includes('Q'), bK: cs.includes('k'), bQ: cs.includes('q') };
+        if (parts[3] && parts[3] !== '-' && parts[3].length === 2) {
+          const epC = FILES.indexOf(parts[3][0]);
+          const epR = 8 - parseInt(parts[3][1], 10);
+          this.enPassant = (epC >= 0 && epR >= 0 && epR < 8) ? { r: epR, c: epC } : null;
+        } else {
+          this.enPassant = null;
+        }
+        this.halfMoveClock = parseInt(parts[4] || '0', 10) || 0;
+        this.fullMoveNumber = parseInt(parts[5] || '1', 10) || 1;
+        if (!this.findKing('w') || !this.findKing('b')) return false;
+
+        this.history = [];
+        this.captured = { w: [], b: [] };
+        this.lastMove = null;
+        this.positionCounts = new Map();
+        this.positionCounts.set(this.toPositionKey(), 1);
+        this.winner = null;
+        this.endReason = null;
+        this.updateStatus();
+        return true;
+      }
+
+      toPositionKey() {
+        const rows = [];
+        for (let r = 0; r < 8; r++) {
+          let empty = 0, str = '';
+          for (let c = 0; c < 8; c++) {
+            const p = this.board[r][c];
+            if (!p) empty++;
+            else {
+              if (empty) { str += empty; empty = 0; }
+              str += p.color === 'w' ? p.type.toUpperCase() : p.type;
+            }
+          }
+          if (empty) str += empty;
+          rows.push(str);
+        }
+        const cast = (this.castling.wK ? 'K' : '') + (this.castling.wQ ? 'Q' : '') + (this.castling.bK ? 'k' : '') + (this.castling.bQ ? 'q' : '') || '-';
+        const ep = this.enPassant ? (FILES[this.enPassant.c] + (8 - this.enPassant.r)) : '-';
+        return `${rows.join('/')} ${this.turn} ${cast} ${ep}`;
+      }
+
+      toFEN() { return `${this.toPositionKey()} ${this.halfMoveClock} ${this.fullMoveNumber}`; }
+
+      cloneFast() {
+        const c = Object.create(ChessEngine.prototype);
+        c._nextId = this._nextId;
+        c.board = this.board.map(row => row.map(p => p ? { type: p.type, color: p.color, id: p.id } : null));
+        c.turn = this.turn;
+        c.castling = { ...this.castling };
+        c.enPassant = this.enPassant ? { ...this.enPassant } : null;
+        c.halfMoveClock = this.halfMoveClock;
+        c.fullMoveNumber = this.fullMoveNumber;
+        c.history = [];
+        c.captured = { w: [], b: [] };
+        c.lastMove = null;
+        c.positionCounts = new Map();
+        c.status = this.status;
+        c.winner = this.winner;
+        c.endReason = this.endReason;
+        return c;
+      }
+
+      inBounds(r, c) { return r >= 0 && r < 8 && c >= 0 && c < 8; }
+
+      findKing(color) {
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            const p = this.board[r][c];
+            if (p && p.type === 'k' && p.color === color) return { r, c };
+          }
+        }
+        return null;
+      }
+
+      isSquareAttacked(r, c, byColor) {
+        const pawnDir = byColor === 'w' ? 1 : -1;
+        for (const dc of [-1, 1]) {
+          const pr = r + pawnDir, pc = c + dc;
+          if (this.inBounds(pr, pc)) {
+            const p = this.board[pr][pc];
+            if (p && p.color === byColor && p.type === 'p') return true;
+          }
+        }
+        for (const [dr, dc] of [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]) {
+          const nr = r + dr, nc = c + dc;
+          if (this.inBounds(nr, nc)) {
+            const p = this.board[nr][nc];
+            if (p && p.color === byColor && p.type === 'n') return true;
+          }
+        }
+        for (let dr = -1; dr <= 1; dr++) {
+          for (let dc = -1; dc <= 1; dc++) {
+            if (!dr && !dc) continue;
+            const nr = r + dr, nc = c + dc;
+            if (this.inBounds(nr, nc)) {
+              const p = this.board[nr][nc];
+              if (p && p.color === byColor && p.type === 'k') return true;
+            }
+          }
+        }
+        for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+          let nr = r + dr, nc = c + dc;
+          while (this.inBounds(nr, nc)) {
+            const p = this.board[nr][nc];
+            if (p) { if (p.color === byColor && (p.type === 'r' || p.type === 'q')) return true; break; }
+            nr += dr; nc += dc;
+          }
+        }
+        for (const [dr, dc] of [[-1,-1],[-1,1],[1,-1],[1,1]]) {
+          let nr = r + dr, nc = c + dc;
+          while (this.inBounds(nr, nc)) {
+            const p = this.board[nr][nc];
+            if (p) { if (p.color === byColor && (p.type === 'b' || p.type === 'q')) return true; break; }
+            nr += dr; nc += dc;
+          }
+        }
+        return false;
+      }
+
+      inCheck(color) {
+        const k = this.findKing(color);
+        return k ? this.isSquareAttacked(k.r, k.c, color === 'w' ? 'b' : 'w') : false;
+      }
+
+      getPseudoMoves(r, c) {
+        const p = this.board[r][c];
+        if (!p) return [];
+        const moves = [], color = p.color, enemy = color === 'w' ? 'b' : 'w';
+
+        if (p.type === 'p') {
+          const dir = color === 'w' ? -1 : 1;
+          const startRank = color === 'w' ? 6 : 1;
+          const promoRank = color === 'w' ? 0 : 7;
+          const r1 = r + dir;
+          if (this.inBounds(r1, c) && !this.board[r1][c]) {
+            moves.push({ fromR: r, fromC: c, toR: r1, toC: c, isPromo: r1 === promoRank });
+            const r2 = r + dir * 2;
+            if (r === startRank && !this.board[r2][c]) moves.push({ fromR: r, fromC: c, toR: r2, toC: c, doublePush: true });
+          }
+          for (const dc of [-1, 1]) {
+            const nc = c + dc;
+            if (!this.inBounds(r1, nc)) continue;
+            const t = this.board[r1][nc];
+            if (t && t.color === enemy) moves.push({ fromR: r, fromC: c, toR: r1, toC: nc, capture: true, isPromo: r1 === promoRank });
+            else if (this.enPassant && this.enPassant.r === r1 && this.enPassant.c === nc) moves.push({ fromR: r, fromC: c, toR: r1, toC: nc, capture: true, enPassant: true });
+          }
+        } else if (p.type === 'n') {
+          for (const [dr, dc] of [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]) {
+            const nr = r + dr, nc = c + dc;
+            if (!this.inBounds(nr, nc)) continue;
+            const t = this.board[nr][nc];
+            if (!t || t.color === enemy) moves.push({ fromR: r, fromC: c, toR: nr, toC: nc, capture: !!t });
+          }
+        } else if (p.type === 'b' || p.type === 'r' || p.type === 'q') {
+          const dirs = [];
+          if (p.type !== 'r') dirs.push([-1,-1],[-1,1],[1,-1],[1,1]);
+          if (p.type !== 'b') dirs.push([-1,0],[1,0],[0,-1],[0,1]);
+          for (const [dr, dc] of dirs) {
+            let nr = r + dr, nc = c + dc;
+            while (this.inBounds(nr, nc)) {
+              const t = this.board[nr][nc];
+              if (!t) moves.push({ fromR: r, fromC: c, toR: nr, toC: nc });
+              else { if (t.color === enemy) moves.push({ fromR: r, fromC: c, toR: nr, toC: nc, capture: true }); break; }
+              nr += dr; nc += dc;
+            }
+          }
+        } else if (p.type === 'k') {
+          for (let dr = -1; dr <= 1; dr++) {
+            for (let dc = -1; dc <= 1; dc++) {
+              if (!dr && !dc) continue;
+              const nr = r + dr, nc = c + dc;
+              if (!this.inBounds(nr, nc)) continue;
+              const t = this.board[nr][nc];
+              if (!t || t.color === enemy) moves.push({ fromR: r, fromC: c, toR: nr, toC: nc, capture: !!t });
+            }
+          }
+          const hr = color === 'w' ? 7 : 0;
+          if (r === hr && c === 4 && !this.isSquareAttacked(hr, 4, enemy)) {
+            const canK = color === 'w' ? this.castling.wK : this.castling.bK;
+            const canQ = color === 'w' ? this.castling.wQ : this.castling.bQ;
+            if (canK && !this.board[hr][5] && !this.board[hr][6] && this.board[hr][7]?.type === 'r' && this.board[hr][7]?.color === color &&
+                !this.isSquareAttacked(hr, 5, enemy) && !this.isSquareAttacked(hr, 6, enemy)) {
+              moves.push({ fromR: hr, fromC: 4, toR: hr, toC: 6, castle: 'K' });
+            }
+            if (canQ && !this.board[hr][3] && !this.board[hr][2] && !this.board[hr][1] && this.board[hr][0]?.type === 'r' && this.board[hr][0]?.color === color &&
+                !this.isSquareAttacked(hr, 3, enemy) && !this.isSquareAttacked(hr, 2, enemy)) {
+              moves.push({ fromR: hr, fromC: 4, toR: hr, toC: 2, castle: 'Q' });
+            }
+          }
+        }
+        return moves;
+      }
+
+      getLegalMoves(r, c) {
+        const p = this.board[r][c];
+        if (!p || p.color !== this.turn) return [];
+        const out = [];
+        for (const m of this.getPseudoMoves(r, c)) {
+          const copy = this.cloneFast();
+          copy._applyRaw(m, 'q');
+          if (!copy.inCheck(p.color)) out.push(m);
+        }
+        return out;
+      }
+
+      getAllLegalMoves(color = this.turn) {
+        const saved = this.turn;
+        this.turn = color;
+        const all = [];
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            const p = this.board[r][c];
+            if (p && p.color === color) all.push(...this.getLegalMoves(r, c));
+          }
+        }
+        this.turn = saved;
+        return all;
+      }
+
+      _applyRaw(m, promo = 'q') {
+        const p = this.board[m.fromR][m.fromC];
+        let captured = this.board[m.toR][m.toC];
+        this.board[m.fromR][m.fromC] = null;
+
+        if (m.enPassant) { captured = this.board[m.fromR][m.toC]; this.board[m.fromR][m.toC] = null; }
+        if (m.castle === 'K') { this.board[m.fromR][5] = this.board[m.fromR][7]; this.board[m.fromR][7] = null; }
+        else if (m.castle === 'Q') { this.board[m.fromR][3] = this.board[m.fromR][0]; this.board[m.fromR][0] = null; }
+
+        this.board[m.toR][m.toC] = m.isPromo ? { type: (promo || 'q').toLowerCase(), color: p.color, id: p.id } : p;
+
+        if (p.type === 'k') {
+          if (p.color === 'w') { this.castling.wK = false; this.castling.wQ = false; }
+          else { this.castling.bK = false; this.castling.bQ = false; }
+        }
+        if ((m.fromR === 7 && m.fromC === 0) || (m.toR === 7 && m.toC === 0)) this.castling.wQ = false;
+        if ((m.fromR === 7 && m.fromC === 7) || (m.toR === 7 && m.toC === 7)) this.castling.wK = false;
+        if ((m.fromR === 0 && m.fromC === 0) || (m.toR === 0 && m.toC === 0)) this.castling.bQ = false;
+        if ((m.fromR === 0 && m.fromC === 7) || (m.toR === 0 && m.toC === 7)) this.castling.bK = false;
+
+        this.enPassant = m.doublePush ? { r: (m.fromR + m.toR) / 2, c: m.fromC } : null;
+        return captured;
+      }
+
+      isInsufficientMaterial() {
+        const list = [];
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            const p = this.board[r][c];
+            if (p && p.type !== 'k') list.push({ ...p, sq: (r + c) % 2 });
+          }
+        }
+        if (list.length === 0) return true;
+        if (list.length === 1 && (list[0].type === 'n' || list[0].type === 'b')) return true;
+        if (list.length === 2 && list[0].type === 'b' && list[1].type === 'b' && list[0].color !== list[1].color && list[0].sq === list[1].sq) return true;
+        return false;
+      }
+
+      makeMove(fromR, fromC, toR, toC, promo = 'q') {
+        const move = this.getLegalMoves(fromR, fromC).find(m => m.toR === toR && m.toC === toC);
+        if (!move) return null;
+
+        const piece = this.board[fromR][fromC];
+        let disambig = '';
+        if (piece.type !== 'p' && piece.type !== 'k') {
+          const same = [];
+          for (let rr = 0; rr < 8; rr++) {
+            for (let cc = 0; cc < 8; cc++) {
+              if (rr === fromR && cc === fromC) continue;
+              const op = this.board[rr][cc];
+              if (op && op.color === piece.color && op.type === piece.type &&
+                  this.getLegalMoves(rr, cc).some(om => om.toR === toR && om.toC === toC)) {
+                same.push({ r: rr, c: cc });
+              }
+            }
+          }
+          if (same.length) {
+            if (!same.some(o => o.c === fromC)) disambig = FILES[fromC];
+            else if (!same.some(o => o.r === fromR)) disambig = String(8 - fromR);
+            else disambig = FILES[fromC] + (8 - fromR);
+          }
+        }
+
+        const snapshot = {
+          board: this.board.map(row => row.map(p => p ? { ...p } : null)),
+          turn: this.turn,
+          castling: { ...this.castling },
+          enPassant: this.enPassant ? { ...this.enPassant } : null,
+          halfMoveClock: this.halfMoveClock,
+          fullMoveNumber: this.fullMoveNumber,
+          captured: { w: this.captured.w.slice(), b: this.captured.b.slice() },
+          lastMove: this.lastMove ? { ...this.lastMove } : null
+        };
+
+        const captured = this._applyRaw(move, promo);
+        if (captured) this.captured[piece.color].push(captured.type);
+        this.halfMoveClock = (piece.type === 'p' || captured) ? 0 : this.halfMoveClock + 1;
+        if (this.turn === 'b') this.fullMoveNumber++;
+        this.turn = this.turn === 'w' ? 'b' : 'w';
+
+        const posKey = this.toPositionKey();
+        this.positionCounts.set(posKey, (this.positionCounts.get(posKey) || 0) + 1);
+
+        const uci = FILES[fromC] + (8 - fromR) + FILES[toC] + (8 - toR) + (move.isPromo ? promo.toLowerCase() : '');
+        let san = '';
+        if (move.castle === 'K') san = 'O-O';
+        else if (move.castle === 'Q') san = 'O-O-O';
+        else {
+          if (piece.type !== 'p') san += piece.type.toUpperCase() + disambig;
+          if (captured) { if (piece.type === 'p') san += FILES[fromC]; san += 'x'; }
+          san += FILES[toC] + (8 - toR);
+          if (move.isPromo) san += '=' + promo.toUpperCase();
+        }
+
+        this.updateStatus();
+        if (this.status === 'checkmate') san += '#';
+        else if (this.status === 'check') san += '+';
+
+        const rec = {
+          fromR, fromC, toR, toC, uci, san,
+          piece: piece.type, color: piece.color,
+          captured: captured ? captured.type : null,
+          castle: move.castle || null,
+          promotion: move.isPromo ? promo.toLowerCase() : null,
+          posKeyAfter: posKey,
+          snapshot
+        };
+        this.lastMove = rec;
+        this.history.push(rec);
+        return rec;
+      }
+
+      makeUCIMove(uci) {
+        if (!uci || uci.length < 4) return null;
+        const fromC = FILES.indexOf(uci[0]), fromR = 8 - parseInt(uci[1], 10);
+        const toC = FILES.indexOf(uci[2]), toR = 8 - parseInt(uci[3], 10);
+        const promo = uci[4] ? uci[4].toLowerCase() : 'q';
+        if (!this.inBounds(fromR, fromC) || !this.inBounds(toR, toC)) return null;
+        return this.makeMove(fromR, fromC, toR, toC, promo);
+      }
+
+      undo() {
+        if (!this.history.length) return null;
+        const last = this.history.pop();
+        const s = last.snapshot;
+        const cnt = this.positionCounts.get(last.posKeyAfter) || 1;
+        if (cnt <= 1) this.positionCounts.delete(last.posKeyAfter);
+        else this.positionCounts.set(last.posKeyAfter, cnt - 1);
+
+        this.board = s.board;
+        this.turn = s.turn;
+        this.castling = s.castling;
+        this.enPassant = s.enPassant;
+        this.halfMoveClock = s.halfMoveClock;
+        this.fullMoveNumber = s.fullMoveNumber;
+        this.captured = s.captured;
+        this.lastMove = s.lastMove;
+        this.winner = null;
+        this.endReason = null;
+        this.updateStatus();
+        return last;
+      }
+
+      updateStatus() {
+        const legal = this.getAllLegalMoves(this.turn);
+        const chk = this.inCheck(this.turn);
+        if (!legal.length) {
+          if (chk) { this.status = 'checkmate'; this.winner = this.turn === 'w' ? 'b' : 'w'; this.endReason = 'Checkmate'; }
+          else { this.status = 'stalemate'; this.winner = null; this.endReason = 'Stalemate'; }
+          return;
+        }
+        if (this.halfMoveClock >= 100) { this.status = 'draw'; this.winner = null; this.endReason = '50-Move Rule'; return; }
+        if ((this.positionCounts.get(this.toPositionKey()) || 0) >= 3) { this.status = 'draw'; this.winner = null; this.endReason = 'Threefold Repetition'; return; }
+        if (this.isInsufficientMaterial()) { this.status = 'draw'; this.winner = null; this.endReason = 'Insufficient Material'; return; }
+        this.status = chk ? 'check' : 'playing';
+      }
+
+      forceEnd(status, winner, reason) { this.status = status; this.winner = winner; this.endReason = reason; }
+      isGameOver() { return ['checkmate', 'stalemate', 'draw', 'resigned', 'timeout'].includes(this.status); }
+
+      toPGN(wName = 'White', bName = 'Black') {
+        const res = this.winner === 'w' ? '1-0' : this.winner === 'b' ? '0-1' : (this.isGameOver() ? '1/2-1/2' : '*');
+        let str = '';
+        for (let i = 0; i < this.history.length; i += 2) {
+          str += `${i / 2 + 1}. ${this.history[i].san} `;
+          if (this.history[i + 1]) str += `${this.history[i + 1].san} `;
+        }
+        return `[Event "Nexus Chess"]\n[White "${wName}"]\n[Black "${bName}"]\n[Result "${res}"]\n\n${str.trim()} ${res}`;
+      }
+
+      evaluate() {
+        let score = 0;
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            const p = this.board[r][c];
+            if (!p) continue;
+            const idx = p.color === 'w' ? (r * 8 + c) : ((7 - r) * 8 + c);
+            const val = PIECE_VALUES[p.type] + (PST[p.type] ? PST[p.type][idx] : 0);
+            score += p.color === 'w' ? val : -val;
+          }
+        }
+        return score;
+      }
+
+      getBestMove(level = 2) {
+        const color = this.turn;
+        const moves = this.getAllLegalMoves(color);
+        if (!moves.length) return null;
+
+        if (this.history.length < 4 && level <= 3 && Math.random() < 0.35) {
+          const book = ['e2e4','d2d4','c2c4','g1f3','e7e5','c7c5','e7e6','d7d5','g8f6'];
+          const found = moves.filter(m => book.includes(FILES[m.fromC] + (8 - m.fromR) + FILES[m.toC] + (8 - m.toR)));
+          if (found.length) return found[Math.floor(Math.random() * found.length)];
+        }
+
+        const orderScore = (m) => {
+          let s = 0;
+          if (m.capture) {
+            const v = this.board[m.toR][m.toC] || { type: 'p' };
+            const a = this.board[m.fromR][m.fromC] || { type: 'p' };
+            s += 1000 + PIECE_VALUES[v.type] - PIECE_VALUES[a.type] / 10;
+          }
+          if (m.isPromo) s += 900;
+          if (m.castle) s += 55;
+          return s;
+        };
+
+        moves.sort((a, b) => orderScore(b) - orderScore(a));
+        const maxDepth = level === 1 ? 1 : (level === 2 ? 2 : 3);
+        const maximizing = color === 'w';
+        const root = this.cloneFast();
+        const startTime = Date.now();
+        const budget = level === 4 ? 520 : 280;
+
+        const minimax = (node, depth, alpha, beta, isMax) => {
+          if (depth === 0) return node.evaluate();
+          const ms = node.getAllLegalMoves(node.turn);
+          if (!ms.length) return node.inCheck(node.turn) ? (isMax ? -90000 - depth : 90000 + depth) : 0;
+          ms.sort((x, y) => ((y.capture ? 100 : 0) + (y.isPromo ? 90 : 0)) - ((x.capture ? 100 : 0) + (x.isPromo ? 90 : 0)));
+
+          if (isMax) {
+            let best = -999999;
+            for (const m of ms) {
+              const next = node.cloneFast();
+              next._applyRaw(m, 'q');
+              next.turn = 'b';
+              const v = minimax(next, depth - 1, alpha, beta, false);
+              if (v > best) best = v;
+              if (v > alpha) alpha = v;
+              if (beta <= alpha) break;
+            }
+            return best;
+          } else {
+            let best = 999999;
+            for (const m of ms) {
+              const next = node.cloneFast();
+              next._applyRaw(m, 'q');
+              next.turn = 'w';
+              const v = minimax(next, depth - 1, alpha, beta, true);
+              if (v < best) best = v;
+              if (v < beta) beta = v;
+              if (beta <= alpha) break;
+            }
+            return best;
+          }
+        };
+
+        let alpha = -999999, beta = 999999;
+        const scored = [];
+        for (const m of moves) {
+          const next = root.cloneFast();
+          next._applyRaw(m, 'q');
+          next.turn = maximizing ? 'b' : 'w';
+          const depth = (Date.now() - startTime > budget) ? 0 : (maxDepth - 1);
+          let val = minimax(next, depth, alpha, beta, !maximizing);
+          if (level <= 2) val += (Math.random() - 0.5) * (level === 1 ? 110 : 26);
+          scored.push({ m, val });
+          if (maximizing) { if (val > alpha) alpha = val; }
+          else { if (val < beta) beta = val; }
+        }
+        scored.sort((a, b) => maximizing ? b.val - a.val : a.val - b.val);
+        if (level === 1 && scored.length > 2 && Math.random() < 0.32) return scored[1].m;
+        return scored[0].m;
+      }
+    }
+
+    /* =====================================================================
+     * 3. CUSTOMIZATION CATALOG & BUILT-IN DESIGN PRESETS
+     * ===================================================================== */
+    const PIECE_STYLES = [
+      { id: 'classic', label: 'Classic Staunton' },
+      { id: 'modern', label: 'Modern Minimal' },
+      { id: 'gold', label: 'Royal Gold' },
+      { id: 'crystal', label: 'Crystal Glass' },
+      { id: 'cyber', label: 'Neon Cyber' },
+      { id: 'warrior', label: 'Medieval Warrior' },
+    ];
+
+    const BOARD_PRESETS = [
+      { id: 'midnight', label: 'Midnight Slate', light: '#cbd5e1', dark: '#334155', border: '#38bdf8', texture: 'smooth' },
+      { id: 'walnut', label: 'Walnut Wood', light: '#e8cfa6', dark: '#8b5733', border: '#4a2c16', texture: 'wood' },
+      { id: 'emerald', label: 'Emerald Classic', light: '#ecfdf5', dark: '#15803d', border: '#14532d', texture: 'smooth' },
+      { id: 'marble', label: 'Royal Marble', light: '#f1f5f9', dark: '#475569', border: '#f59e0b', texture: 'marble' },
+      { id: 'ocean', label: 'Ocean Glass', light: '#bae6fd', dark: '#0369a1', border: '#38bdf8', texture: 'glass' },
+      { id: 'cyber', label: 'Neon Cyber', light: '#1e293b', dark: '#090e1a', border: '#22d3ee', texture: 'cyber' },
+      { id: 'gold', label: 'Sovereign Gold', light: '#fef3c7', dark: '#92400e', border: '#f59e0b', texture: 'marble' },
+      { id: 'galaxy', label: 'Galaxy Violet', light: '#ddd6fe', dark: '#4c1d95', border: '#a855f7', texture: 'glass' },
+    ];
+
+    const BUILT_IN_DESIGNS = [
+      {
+        id: 'builtin_midnight', name: 'Midnight Modern', builtIn: true,
+        pieceStyle: 'modern', pieceFinish: 'gloss', moveAnim: 'arc',
+        whiteColor: '#f8fafc', whiteAccent: '#38bdf8',
+        blackColor: '#1e293b', blackAccent: '#a855f7',
+        boardPreset: 'midnight', lightSquare: '#cbd5e1', darkSquare: '#334155', borderColor: '#38bdf8', boardTexture: 'smooth', showCoords: true
+      },
+      {
+        id: 'builtin_wood', name: 'Grandmaster Walnut', builtIn: true,
+        pieceStyle: 'classic', pieceFinish: 'matte', moveAnim: 'slide',
+        whiteColor: '#f5e6cc', whiteAccent: '#d4a373',
+        blackColor: '#3b2314', blackAccent: '#8c5633',
+        boardPreset: 'walnut', lightSquare: '#e8cfa6', darkSquare: '#8b5733', borderColor: '#4a2c16', boardTexture: 'wood', showCoords: true
+      },
+      {
+        id: 'builtin_gold', name: 'Royal Gold & Marble', builtIn: true,
+        pieceStyle: 'gold', pieceFinish: 'metallic', moveAnim: 'arc',
+        whiteColor: '#fde68a', whiteAccent: '#fffbeb',
+        blackColor: '#1f2937', blackAccent: '#f59e0b',
+        boardPreset: 'marble', lightSquare: '#f1f5f9', darkSquare: '#334155', borderColor: '#f59e0b', boardTexture: 'marble', showCoords: true
+      },
+      {
+        id: 'builtin_cyber', name: 'Neon Cyber Arena', builtIn: true,
+        pieceStyle: 'cyber', pieceFinish: 'gloss', moveAnim: 'arc',
+        whiteColor: '#e0f2fe', whiteAccent: '#22d3ee',
+        blackColor: '#1e1b4b', blackAccent: '#e879f9',
+        boardPreset: 'cyber', lightSquare: '#23324d', darkSquare: '#0a0f1d', borderColor: '#22d3ee', boardTexture: 'cyber', showCoords: true
+      },
+      {
+        id: 'builtin_crystal', name: 'Crystal Ocean', builtIn: true,
+        pieceStyle: 'crystal', pieceFinish: 'crystal', moveAnim: 'arc',
+        whiteColor: '#ecfeff', whiteAccent: '#38bdf8',
+        blackColor: '#3730a3', blackAccent: '#c4b5fd',
+        boardPreset: 'ocean', lightSquare: '#bae6fd', darkSquare: '#0369a1', borderColor: '#38bdf8', boardTexture: 'glass', showCoords: true
+      },
+      {
+        id: 'builtin_emerald', name: 'Emerald Tournament', builtIn: true,
+        pieceStyle: 'warrior', pieceFinish: 'matte', moveAnim: 'slide',
+        whiteColor: '#f1f5f9', whiteAccent: '#f59e0b',
+        blackColor: '#1c1917', blackAccent: '#10b981',
+        boardPreset: 'emerald', lightSquare: '#ecfdf5', darkSquare: '#15803d', borderColor: '#14532d', boardTexture: 'smooth', showCoords: true
+      }
+    ];
+
+    const cloneObj = (o) => JSON.parse(JSON.stringify(o));
+
+    /* =====================================================================
+     * 4. 2D CUSTOM SVG PIECE RENDERER (Reflects Style, Color & Accent!)
+     * ===================================================================== */
+    function renderPieceSVG(type, color, design, extraCls = '') {
+      const fill = color === 'w' ? design.whiteColor : design.blackColor;
+      const accent = color === 'w' ? design.whiteAccent : design.blackAccent;
+      const stroke = color === 'w' ? '#0f172a' : '#f8fafc';
+      const style = design.pieceStyle || 'classic';
+      const isGlow = style === 'cyber' || style === 'crystal' || design.pieceFinish === 'crystal';
+      const gid = `pg_${color}_${type}_${Math.random().toString(36).slice(2, 6)}`;
+
+      const shapes = {
+        p: `<circle cx="50" cy="28" r="13"/><path d="M36 45 C36 41 64 41 64 45 L60 66 C68 70 72 78 72 86 L28 86 C28 78 32 70 40 66 Z"/>`,
+        r: `<path d="M28 22 H38 V32 H45 V22 H55 V32 H62 V22 H72 V40 L63 46 L65 72 L74 80 V88 H26 V80 L35 72 L37 46 L28 40 Z"/>`,
+        n: `<path d="M29 86 L34 72 C32 58 29 46 39 32 L36 22 L47 26 C53 20 64 20 69 27 C75 35 72 52 57 58 C61 65 67 74 71 86 Z"/><circle cx="48" cy="34" r="3" fill="${accent}"/>`,
+        b: `<circle cx="50" cy="18" r="6"/><path d="M50 24 C63 32 66 49 59 62 L66 75 L73 84 V88 H27 V84 L34 75 L41 62 C34 49 37 32 50 24 Z"/><path d="M44 42 L56 54" stroke="${accent}" stroke-width="4" stroke-linecap="round"/>`,
+        q: `<circle cx="20" cy="28" r="5"/><circle cx="38" cy="20" r="5"/><circle cx="50" cy="16" r="6"/><circle cx="62" cy="20" r="5"/><circle cx="80" cy="28" r="5"/><path d="M22 34 L34 55 L40 28 L50 53 L60 28 L66 55 L78 34 L70 74 L76 86 H24 L30 74 Z"/>`,
+        k: `<path d="M46 10 H54 V18 H62 V25 H54 V34 H46 V25 H38 V18 H46 Z"/><path d="M26 42 C24 30 42 28 50 40 C58 28 76 30 74 42 L67 74 L75 86 H25 L33 74 Z"/>`
+      };
+
+      const accentDetail =
+        style === 'cyber' ? `<rect x="28" y="80" width="44" height="5" rx="2" fill="${accent}"/><circle cx="50" cy="56" r="5" fill="${accent}"/>` :
+        style === 'crystal' ? `<polygon points="50,36 60,52 50,68 40,52" fill="${accent}" opacity="0.65"/>` :
+        style === 'gold' ? `<rect x="31" y="72" width="38" height="4" rx="2" fill="${accent}"/>` :
+        style === 'warrior' ? `<path d="M26 78 L50 68 L74 78" fill="none" stroke="${accent}" stroke-width="3.5" stroke-linecap="round"/>` :
+        style === 'modern' ? `<circle cx="50" cy="79" r="3.5" fill="${accent}"/>` : '';
+
+      return `
+        <svg viewBox="0 0 100 100" class="w-[84%] h-[84%] ${extraCls}" style="${isGlow ? `filter:drop-shadow(0 0 6px ${accent});` : 'filter:drop-shadow(0 3px 4px rgba(0,0,0,0.48));'}">
+          <defs>
+            <linearGradient id="${gid}" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="${fill}" />
+              <stop offset="72%" stop-color="${fill}" />
+              <stop offset="100%" stop-color="${accent}" />
+            </linearGradient>
+          </defs>
+          <g fill="url(#${gid})" stroke="${stroke}" stroke-width="${style === 'modern' ? 2.2 : 2.8}" stroke-linejoin="round">
+            ${shapes[type] || shapes.p}
+          </g>
+          ${accentDetail}
+        </svg>`;
+    }
+
+    /* =====================================================================
+     * 5. PROCEDURAL CANVAS TEXTURES + THREE.JS 3D RENDERER
+     * ===================================================================== */
+    const TexCache = {
+      map: new Map(),
+      get(type, hex) {
+        if (type === 'smooth') return null;
+        const key = `${type}_${hex}`;
+        if (this.map.has(key)) return this.map.get(key);
+        const cv = document.createElement('canvas');
+        cv.width = 256; cv.height = 256;
+        const ctx = cv.getContext('2d');
+        ctx.fillStyle = hex;
+        ctx.fillRect(0, 0, 256, 256);
+
+        if (type === 'wood') {
+          for (let y = 0; y < 256; y += 3) {
+            ctx.strokeStyle = y % 6 === 0 ? 'rgba(0,0,0,0.14)' : 'rgba(255,255,255,0.05)';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.bezierCurveTo(85, y + Math.sin(y * 0.08) * 12, 170, y - Math.sin(y * 0.08) * 12, 256, y);
+            ctx.stroke();
+          }
+        } else if (type === 'marble') {
+          for (let i = 0; i < 14; i++) {
+            ctx.strokeStyle = i % 2 === 0 ? 'rgba(255,255,255,0.17)' : 'rgba(0,0,0,0.13)';
+            ctx.lineWidth = Math.random() * 2 + 0.6;
+            ctx.beginPath();
+            let x = Math.random() * 256, y = 0;
+            ctx.moveTo(x, y);
+            for (let s = 0; s < 6; s++) { x += (Math.random() - 0.5) * 60; y += 45; ctx.lineTo(x, y); }
+            ctx.stroke();
+          }
+        } else if (type === 'cyber') {
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.36)';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(6, 6, 244, 244);
+          ctx.strokeStyle = 'rgba(168, 85, 247, 0.2)';
+          ctx.lineWidth = 1;
+          for (let i = 32; i < 256; i += 32) {
+            ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 256); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(256, i); ctx.stroke();
+          }
+        } else if (type === 'glass') {
+          const g = ctx.createLinearGradient(0, 0, 256, 256);
+          g.addColorStop(0, 'rgba(255,255,255,0.28)');
+          g.addColorStop(0.5, 'rgba(255,255,255,0.02)');
+          g.addColorStop(1, 'rgba(255,255,255,0.18)');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, 256, 256);
+        }
+        const tex = new THREE.CanvasTexture(cv);
+        tex.needsUpdate = true;
+        this.map.set(key, tex);
+        return tex;
+      }
+    };
+
+    class Board3D {
+      constructor(hostEl, onSquareClick) {
+        this.host = hostEl;
+        this.onSquareClick = onSquareClick;
+        this.ready = false;
+
+        this.boardGroup = new THREE.Group();
+        this.piecesGroup = new THREE.Group();
+        this.markersGroup = new THREE.Group();
+        this.hintGroup = new THREE.Group();
+        this.fxGroup = new THREE.Group();
+
+        this.squareMeshes = [];
+        this.pieceNodes = new Map();
+        this.particles = [];
+        this.particleGeo = null;
+        this.selectedSq = null;
+
+        this.camTheta = 0;
+        this.camPhi = 0.8;
+        this.camRadius = 11.2;
+        this.targetTheta = 0;
+        this.targetPhi = 0.8;
+        this.targetRadius = 11.2;
+
+        this.dragging = false;
+        this.dragMoved = 0;
+        this.lastX = 0;
+        this.lastY = 0;
+        this.lastTouch = 0;
+        this.pinchDist = 0;
+        this.clock = new THREE.Clock();
+        this.moveAnim = 'arc';
+      }
+
+      init() {
+        if (this.ready || typeof THREE === 'undefined') return;
+        try {
+          this.scene = new THREE.Scene();
+          this.scene.background = new THREE.Color(0x090f1d);
+          this.camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
+          this.raycaster = new THREE.Raycaster();
+          this.pointer = new THREE.Vector2();
+
+          this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
+          this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+          this.renderer.shadowMap.enabled = true;
+          this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+          this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+          this.renderer.toneMappingExposure = 1.08;
+
+          this.host.innerHTML = '';
+          this.host.appendChild(this.renderer.domElement);
+
+          // Crisp 3-point lighting
+          this.scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+          const key = new THREE.DirectionalLight(0xfffbeb, 1.25);
+          key.position.set(7, 13, 8);
+          key.castShadow = true;
+          key.shadow.mapSize.set(1024, 1024);
+          key.shadow.camera.left = -6.5; key.shadow.camera.right = 6.5;
+          key.shadow.camera.top = 6.5; key.shadow.camera.bottom = -6.5;
+          this.scene.add(key);
+
+          const rim = new THREE.PointLight(0x38bdf8, 0.9, 32);
+          rim.position.set(-7, 6, -8);
+          this.scene.add(rim);
+
+          this.scene.add(this.boardGroup, this.markersGroup, this.hintGroup, this.piecesGroup, this.fxGroup);
+
+          const crGeo = new THREE.RingGeometry(0.42, 0.54, 32);
+          crGeo.rotateX(-Math.PI / 2);
+          this.checkRing = new THREE.Mesh(crGeo, new THREE.MeshBasicMaterial({ color: 0xf43f5e, side: THREE.DoubleSide, transparent: true, opacity: 0.9 }));
+          this.checkRing.visible = false;
+          this.scene.add(this.checkRing);
+
+          this.bindControls();
+          this.resize();
+          this.ready = true;
+        } catch (e) {
+          console.warn('3D WebGL unavailable, using 2D mode', e);
+        }
+      }
+
+      bindControls() {
+        const dom = this.renderer.domElement;
+        const down = (x, y) => { this.dragging = true; this.dragMoved = 0; this.lastX = x; this.lastY = y; };
+        const move = (x, y) => {
+          if (!this.dragging) return;
+          const dx = x - this.lastX, dy = y - this.lastY;
+          this.dragMoved += Math.abs(dx) + Math.abs(dy);
+          this.targetTheta -= dx * 0.0075;
+          this.targetPhi = Math.max(0.22, Math.min(1.36, this.targetPhi - dy * 0.007));
+          this.lastX = x; this.lastY = y;
+        };
+        const up = (x, y, isTouch) => {
+          if (!this.dragging) return;
+          this.dragging = false;
+          if (this.dragMoved < (isTouch ? 14 : 7)) this.pick(x, y);
+        };
+
+        dom.addEventListener('mousedown', (e) => { if (Date.now() - this.lastTouch < 450) return; if (e.button === 0) down(e.clientX, e.clientY); });
+        window.addEventListener('mousemove', (e) => { if (Date.now() - this.lastTouch < 450) return; move(e.clientX, e.clientY); });
+        window.addEventListener('mouseup', (e) => { if (Date.now() - this.lastTouch < 450) return; up(e.clientX, e.clientY, false); });
+
+        dom.addEventListener('wheel', (e) => {
+          e.preventDefault();
+          this.targetRadius = Math.max(6.4, Math.min(18, this.targetRadius + e.deltaY * 0.006));
+        }, { passive: false });
+
+        dom.addEventListener('touchstart', (e) => {
+          this.lastTouch = Date.now();
+          if (e.touches.length === 1) down(e.touches[0].clientX, e.touches[0].clientY);
+          else if (e.touches.length === 2) {
+            this.dragging = false;
+            this.pinchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+          }
+        }, { passive: true });
+        dom.addEventListener('touchmove', (e) => {
+          this.lastTouch = Date.now();
+          if (e.touches.length === 1 && this.dragging) move(e.touches[0].clientX, e.touches[0].clientY);
+          else if (e.touches.length === 2) {
+            const dist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+            if (this.pinchDist > 0) this.targetRadius = Math.max(6.4, Math.min(18, this.targetRadius + (this.pinchDist - dist) * 0.025));
+            this.pinchDist = dist;
+          }
+        }, { passive: true });
+        dom.addEventListener('touchend', (e) => {
+          this.lastTouch = Date.now();
+          if (e.changedTouches.length === 1 && this.dragging) up(e.changedTouches[0].clientX, e.changedTouches[0].clientY, true);
+          if (e.touches.length < 2) this.pinchDist = 0;
+        });
+      }
+
+      pick(clientX, clientY) {
+        if (!this.ready || !this.onSquareClick) return;
+        const rect = this.renderer.domElement.getBoundingClientRect();
+        this.pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+        this.pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+        this.raycaster.setFromCamera(this.pointer, this.camera);
+        const hits = this.raycaster.intersectObjects([...this.squareMeshes, ...this.piecesGroup.children], true);
+        for (const h of hits) {
+          let obj = h.object;
+          while (obj) {
+            if (typeof obj.userData?.r === 'number') {
+              this.onSquareClick(obj.userData.r, obj.userData.c);
+              return;
+            }
+            obj = obj.parent;
+          }
+        }
+      }
+
+      resize() {
+        if (!this.renderer || !this.host) return;
+        const w = Math.max(10, this.host.clientWidth);
+        const h = Math.max(10, this.host.clientHeight);
+        this.camera.aspect = w / h;
+        this.camera.updateProjectionMatrix();
+        this.renderer.setSize(w, h, false);
+      }
+
+      setCamera(preset, flipped = false) {
+        const base = flipped ? Math.PI : 0;
+        if (preset === 'top') { this.targetTheta = base; this.targetPhi = 0.24; this.targetRadius = 11.4; }
+        else if (preset === 'side') { this.targetTheta = base + Math.PI / 2; this.targetPhi = 0.85; this.targetRadius = 11.2; }
+        else { this.targetTheta = base; this.targetPhi = 0.78; this.targetRadius = 11.0; }
+      }
+
+      sqPos(r, c) { return { x: c - 3.5, z: r - 3.5 }; }
+
+      disposeObj(root) {
+        if (!root) return;
+        root.traverse((o) => {
+          if (o.geometry?.dispose) o.geometry.dispose();
+          if (o.material) {
+            const mats = Array.isArray(o.material) ? o.material : [o.material];
+            mats.forEach(m => m?.dispose && m.dispose());
+          }
+        });
+      }
+
+      clearGroup(grp) {
+        while (grp.children.length) {
+          const ch = grp.children.pop();
+          grp.remove(ch);
+          this.disposeObj(ch);
+        }
+      }
+
+      buildBoard(d) {
+        this.clearGroup(this.boardGroup);
+        this.squareMeshes = [];
+        const sqGeo = new THREE.BoxGeometry(0.995, 0.22, 0.995);
+        const isGlass = d.boardTexture === 'glass';
+        const makeSqMat = (hex) => {
+          const tex = TexCache.get(d.boardTexture, hex);
+          return new THREE.MeshStandardMaterial({
+            color: new THREE.Color(tex ? 0xffffff : hex),
+            map: tex || undefined,
+            roughness: isGlass ? 0.1 : (d.boardTexture === 'wood' ? 0.65 : 0.25),
+            metalness: d.boardTexture === 'cyber' ? 0.35 : 0.15,
+            transparent: isGlass,
+            opacity: isGlass ? 0.84 : 1
+          });
+        };
+        const lightMat = makeSqMat(d.lightSquare);
+        const darkMat = makeSqMat(d.darkSquare);
+
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            const m = new THREE.Mesh(sqGeo, (r + c) % 2 === 0 ? lightMat : darkMat);
+            const { x, z } = this.sqPos(r, c);
+            m.position.set(x, -0.11, z);
+            m.receiveShadow = true;
+            m.userData = { r, c };
+            this.boardGroup.add(m);
+            this.squareMeshes.push(m);
+          }
+        }
+
+        // Frame border
+        const frame = new THREE.Mesh(
+          new THREE.BoxGeometry(8.85, 0.42, 8.85),
+          new THREE.MeshStandardMaterial({
+            color: new THREE.Color(d.borderColor),
+            roughness: 0.28,
+            metalness: 0.45,
+            emissive: d.boardTexture === 'cyber' ? new THREE.Color(d.borderColor) : new THREE.Color(0x000000),
+            emissiveIntensity: d.boardTexture === 'cyber' ? 0.38 : 0
+          })
+        );
+        frame.position.y = -0.33;
+        frame.receiveShadow = true;
+        this.boardGroup.add(frame);
+
+        // Edge Coordinates (a-h, 1-8)
+        if (d.showCoords) {
+          const mkTex = (t) => {
+            const cv = document.createElement('canvas'); cv.width = 64; cv.height = 64;
+            const c2 = cv.getContext('2d');
+            c2.font = 'bold 34px monospace'; c2.fillStyle = '#e2e8f0'; c2.textAlign = 'center'; c2.textBaseline = 'middle';
+            c2.fillText(t, 32, 34);
+            return new THREE.CanvasTexture(cv);
+          };
+          const lGeo = new THREE.PlaneGeometry(0.34, 0.34);
+          for (let i = 0; i < 8; i++) {
+            const fm = new THREE.Mesh(lGeo, new THREE.MeshBasicMaterial({ map: mkTex(FILES[i]), transparent: true, opacity: 0.8 }));
+            fm.rotation.x = -Math.PI / 2; fm.position.set(i - 3.5, -0.115, 4.22);
+            this.boardGroup.add(fm);
+            const rm = new THREE.Mesh(lGeo, new THREE.MeshBasicMaterial({ map: mkTex(String(8 - i)), transparent: true, opacity: 0.8 }));
+            rm.rotation.x = -Math.PI / 2; rm.position.set(-4.22, -0.115, i - 3.5);
+            this.boardGroup.add(rm);
+          }
+        }
+      }
+
+      createPieceMesh(type, color, d) {
+        const col = color === 'w' ? d.whiteColor : d.blackColor;
+        const acc = color === 'w' ? d.whiteAccent : d.blackAccent;
+        const style = d.pieceStyle || 'classic';
+        const fin = d.pieceFinish || 'gloss';
+        const isCrystal = style === 'crystal' || fin === 'crystal';
+
+        const mainMat = new THREE.MeshStandardMaterial({
+          color: new THREE.Color(col),
+          metalness: (fin === 'metallic' || style === 'gold') ? 0.85 : (fin === 'matte' ? 0.08 : 0.32),
+          roughness: isCrystal ? 0.08 : (fin === 'matte' ? 0.62 : 0.22),
+          transparent: isCrystal,
+          opacity: isCrystal ? 0.82 : 1
+        });
+        const accMat = new THREE.MeshStandardMaterial({
+          color: new THREE.Color(acc),
+          metalness: 0.72,
+          roughness: 0.18,
+          emissive: new THREE.Color(acc),
+          emissiveIntensity: (style === 'cyber' || isCrystal) ? 0.5 : 0.1
+        });
+
+        const grp = new THREE.Group();
+        const add = (geo, mat, y = 0, x = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
+          const m = new THREE.Mesh(geo, mat);
+          m.position.set(x, y, z);
+          if (rx || ry || rz) m.rotation.set(rx, ry, rz);
+          m.castShadow = true; m.receiveShadow = true;
+          grp.add(m);
+          return m;
+        };
+        const lathe = (pts) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), 20);
+
+        if (style === 'cyber') {
+          add(new THREE.CylinderGeometry(0.32, 0.38, 0.14, 6), mainMat, 0.07);
+          add(new THREE.TorusGeometry(0.3, 0.025, 8, 6), accMat, 0.15, 0, 0, Math.PI / 2);
+          if (type === 'p') { add(new THREE.CylinderGeometry(0.16, 0.24, 0.42, 6), mainMat, 0.36); add(new THREE.OctahedronGeometry(0.17, 0), accMat, 0.72); }
+          else if (type === 'r') { add(new THREE.BoxGeometry(0.42, 0.74, 0.42), mainMat, 0.5); add(new THREE.BoxGeometry(0.5, 0.14, 0.5), accMat, 0.92); }
+          else if (type === 'n') { add(new THREE.BoxGeometry(0.28, 0.46, 0.4), mainMat, 0.38, 0, 0.04, -0.22); add(new THREE.BoxGeometry(0.24, 0.3, 0.48), mainMat, 0.78, 0, -0.1, 0.28); add(new THREE.BoxGeometry(0.28, 0.08, 0.18), accMat, 0.86, 0, -0.26); }
+          else if (type === 'b') { add(new THREE.CylinderGeometry(0.12, 0.27, 0.82, 6), mainMat, 0.55); add(new THREE.ConeGeometry(0.18, 0.4, 6), mainMat, 1.14); add(new THREE.OctahedronGeometry(0.09, 0), accMat, 1.4); }
+          else if (type === 'q') { add(new THREE.CylinderGeometry(0.18, 0.3, 0.96, 6), mainMat, 0.62); add(new THREE.TorusGeometry(0.26, 0.035, 8, 16), accMat, 1.12, 0, 0, Math.PI / 2); add(new THREE.IcosahedronGeometry(0.19, 0), accMat, 1.38); }
+          else { add(new THREE.CylinderGeometry(0.2, 0.32, 1.1, 6), mainMat, 0.7); add(new THREE.TorusGeometry(0.28, 0.035, 8, 6), accMat, 1.24, 0, 0, Math.PI / 2); add(new THREE.BoxGeometry(0.1, 0.4, 0.1), accMat, 1.52); add(new THREE.BoxGeometry(0.32, 0.1, 0.1), accMat, 1.56); }
+        } else if (style === 'crystal') {
+          add(new THREE.CylinderGeometry(0.28, 0.36, 0.14, 8), mainMat, 0.07);
+          add(new THREE.TorusGeometry(0.32, 0.02, 8, 20), accMat, 0.16, 0, 0, Math.PI / 2);
+          if (type === 'p') { add(new THREE.OctahedronGeometry(0.22, 0), mainMat, 0.48); add(new THREE.OctahedronGeometry(0.11, 0), accMat, 0.8); }
+          else if (type === 'r') { add(new THREE.CylinderGeometry(0.24, 0.28, 0.72, 8), mainMat, 0.52); add(new THREE.OctahedronGeometry(0.2, 0), accMat, 1.02); }
+          else if (type === 'n') { add(new THREE.ConeGeometry(0.24, 0.76, 5), mainMat, 0.52, 0, 0.04, -0.2); add(new THREE.OctahedronGeometry(0.18, 0), accMat, 0.88, 0, -0.14); }
+          else if (type === 'b') { add(new THREE.OctahedronGeometry(0.24, 0), mainMat, 0.56); add(new THREE.ConeGeometry(0.18, 0.55, 6), mainMat, 1.05); }
+          else if (type === 'q') { add(new THREE.ConeGeometry(0.28, 0.9, 8), mainMat, 0.62); add(new THREE.IcosahedronGeometry(0.2, 0), accMat, 1.34); }
+          else { add(new THREE.CylinderGeometry(0.16, 0.3, 1.05, 8), mainMat, 0.66); add(new THREE.TorusGeometry(0.32, 0.03, 8, 24), accMat, 1.15, 0, 0, Math.PI / 2); add(new THREE.OctahedronGeometry(0.22, 0), accMat, 1.46); }
+        } else {
+          // Sculpted Classic Staunton / Modern Minimal / Royal Gold / Warrior
+          if (type === 'p') {
+            add(lathe([[0,0],[0.33,0],[0.33,0.08],[0.26,0.16],[0.14,0.44],[0.19,0.5],[0.13,0.55],[0.16,0.72],[0,0.78]]), mainMat);
+            add(new THREE.SphereGeometry(0.16, 16, 12), mainMat, 0.76);
+            if (style !== 'classic') add(new THREE.TorusGeometry(0.19, 0.024, 8, 16), accMat, 0.5, 0, 0, Math.PI / 2);
+          } else if (type === 'r') {
+            add(lathe([[0,0],[0.36,0],[0.36,0.1],[0.28,0.18],[0.21,0.72],[0.3,0.84],[0.3,1.02],[0,1.02]]), mainMat);
+            for (let i = 0; i < 6; i++) {
+              const a = (i / 6) * Math.PI * 2;
+              add(new THREE.BoxGeometry(0.12, 0.14, 0.12), mainMat, 1.08, Math.cos(a) * 0.22, Math.sin(a) * 0.22);
+            }
+            add(new THREE.TorusGeometry(0.28, 0.024, 8, 18), accMat, 0.84, 0, 0, Math.PI / 2);
+          } else if (type === 'n') {
+            add(lathe([[0,0],[0.36,0],[0.36,0.1],[0.28,0.2],[0.22,0.34],[0,0.34]]), mainMat);
+            add(new THREE.BoxGeometry(0.24, 0.52, 0.34), mainMat, 0.56, 0, 0.06, -0.22);
+            add(new THREE.BoxGeometry(0.22, 0.28, 0.44), mainMat, 0.88, 0, -0.1, 0.32);
+            add(new THREE.ConeGeometry(0.06, 0.2, 6), mainMat, 1.08, -0.07, 0.06);
+            add(new THREE.ConeGeometry(0.06, 0.2, 6), mainMat, 1.08, 0.07, 0.06);
+            add(new THREE.TorusGeometry(0.27, 0.024, 8, 18), accMat, 0.22, 0, 0, Math.PI / 2);
+          } else if (type === 'b') {
+            add(lathe([[0,0],[0.35,0],[0.35,0.1],[0.27,0.2],[0.15,0.68],[0.24,0.8],[0.19,1.06],[0.09,1.22],[0,1.25]]), mainMat);
+            add(new THREE.SphereGeometry(0.07, 12, 10), accMat, 1.28);
+            add(new THREE.TorusGeometry(0.23, 0.024, 8, 18), accMat, 0.78, 0, 0, Math.PI / 2);
+          } else if (type === 'q') {
+            add(lathe([[0,0],[0.38,0],[0.38,0.1],[0.29,0.22],[0.16,0.84],[0.28,1.0],[0.22,1.18],[0.29,1.24],[0,1.24]]), mainMat);
+            add(new THREE.TorusGeometry(0.27, 0.03, 8, 20), accMat, 1.0, 0, 0, Math.PI / 2);
+            add(new THREE.SphereGeometry(0.11, 14, 12), accMat, 1.32);
+          } else {
+            add(lathe([[0,0],[0.39,0],[0.39,0.1],[0.3,0.22],[0.17,0.92],[0.29,1.08],[0.23,1.28],[0.29,1.34],[0,1.34]]), mainMat);
+            add(new THREE.TorusGeometry(0.28, 0.032, 8, 20), accMat, 1.08, 0, 0, Math.PI / 2);
+            add(new THREE.BoxGeometry(0.09, 0.34, 0.09), accMat, 1.5);
+            add(new THREE.BoxGeometry(0.26, 0.09, 0.09), accMat, 1.54);
+          }
+        }
+        if (type === 'n') grp.rotation.y = color === 'w' ? 0 : Math.PI;
+        return grp;
+      }
+
+      sync(engine, design, selectedSq, legalMoves, hintMove, opts = {}) {
+        if (!this.ready || !engine || !design) return;
+        this.selectedSq = selectedSq;
+        this.moveAnim = design.moveAnim || 'arc';
+
+        const rebuildAll = opts === true;
+        if (rebuildAll || opts.board) this.buildBoard(design);
+        if (rebuildAll || opts.pieces) {
+          this.clearGroup(this.piecesGroup);
+          this.pieceNodes.clear();
+        }
+        const silent = rebuildAll || opts.pieces || opts.silent;
+
+        const alive = new Set();
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            const p = engine.board[r][c];
+            if (!p) continue;
+            alive.add(p.id);
+            const target = this.sqPos(r, c);
+            let node = this.pieceNodes.get(p.id);
+            if (node && node.type !== p.type) {
+              this.piecesGroup.remove(node.group);
+              this.disposeObj(node.group);
+              this.pieceNodes.delete(p.id);
+              node = null;
+            }
+            if (!node) {
+              const g = this.createPieceMesh(p.type, p.color, design);
+              g.position.set(target.x, 0, target.z);
+              g.userData = { r, c };
+              this.piecesGroup.add(g);
+              this.pieceNodes.set(p.id, {
+                group: g, type: p.type, color: p.color, isKnight: p.type === 'n',
+                startPos: new THREE.Vector3(target.x, 0, target.z),
+                targetPos: new THREE.Vector3(target.x, 0, target.z),
+                moveT: 1
+              });
+            } else {
+              node.group.userData = { r, c };
+              if (Math.abs(node.targetPos.x - target.x) > 0.01 || Math.abs(node.targetPos.z - target.z) > 0.01) {
+                if (this.moveAnim === 'instant') {
+                  node.group.position.set(target.x, 0, target.z);
+                  node.targetPos.set(target.x, 0, target.z);
+                  node.moveT = 1;
+                } else {
+                  node.startPos.copy(node.group.position);
+                  node.targetPos.set(target.x, 0, target.z);
+                  node.moveT = 0;
+                }
+              }
+            }
+          }
+        }
+
+        for (const [id, node] of this.pieceNodes.entries()) {
+          if (!alive.has(id)) {
+            if (!silent) this.burst(node.group.position.x, 0.5, node.group.position.z, node.color === 'w' ? 0x38bdf8 : 0xc084fc);
+            this.piecesGroup.remove(node.group);
+            this.disposeObj(node.group);
+            this.pieceNodes.delete(id);
+          }
+        }
+
+        // Check ring
+        if (engine.status === 'check' || engine.status === 'checkmate') {
+          const kp = engine.findKing(engine.turn);
+          if (kp) {
+            const w = this.sqPos(kp.r, kp.c);
+            this.checkRing.position.set(w.x, 0.03, w.z);
+            this.checkRing.visible = true;
+          }
+        } else {
+          this.checkRing.visible = false;
+        }
+
+        // Highlights & legal move indicators
+        this.clearGroup(this.markersGroup);
+        const tile = (r, c, hex, op) => {
+          const { x, z } = this.sqPos(r, c);
+          const m = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.025, 0.96), new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: op }));
+          m.position.set(x, 0.015, z);
+          this.markersGroup.add(m);
+        };
+        if (engine.lastMove) {
+          tile(engine.lastMove.fromR, engine.lastMove.fromC, 0xf59e0b, 0.28);
+          tile(engine.lastMove.toR, engine.lastMove.toC, 0xf59e0b, 0.36);
+        }
+        if (selectedSq) tile(selectedSq.r, selectedSq.c, 0x38bdf8, 0.5);
+        for (const mv of (legalMoves || [])) {
+          const { x, z } = this.sqPos(mv.toR, mv.toC);
+          if (mv.capture) {
+            const rg = new THREE.RingGeometry(0.32, 0.44, 24); rg.rotateX(-Math.PI / 2);
+            const rm = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: 0xf43f5e, side: THREE.DoubleSide, transparent: true, opacity: 0.85 }));
+            rm.position.set(x, 0.03, z);
+            this.markersGroup.add(rm);
+          } else {
+            const dot = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.04, 18), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85 }));
+            dot.position.set(x, 0.025, z);
+            this.markersGroup.add(dot);
+          }
+        }
+
+        // Hint arrow
+        this.clearGroup(this.hintGroup);
+        if (hintMove) {
+          const a = this.sqPos(hintMove.fromR, hintMove.fromC);
+          const b = this.sqPos(hintMove.toR, hintMove.toC);
+          const dir = new THREE.Vector3(b.x - a.x, 0, b.z - a.z);
+          const len = dir.length();
+          if (len > 0.1) {
+            dir.normalize();
+            this.hintGroup.add(new THREE.ArrowHelper(dir, new THREE.Vector3(a.x, 0.35, a.z), len, 0x10b981, 0.46, 0.3));
+          }
+        }
+      }
+
+      burst(x, y, z, hex, count = 16) {
+        if (!this.particleGeo) this.particleGeo = new THREE.OctahedronGeometry(0.08, 0);
+        for (let i = 0; i < count; i++) {
+          const m = new THREE.Mesh(this.particleGeo, new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: 1 }));
+          m.position.set(x, y, z);
+          const a = Math.random() * Math.PI * 2, sp = 1.4 + Math.random() * 2.5;
+          this.fxGroup.add(m);
+          this.particles.push({ mesh: m, vx: Math.cos(a) * sp, vy: 2 + Math.random() * 2.6, vz: Math.sin(a) * sp, life: 0.85 });
+        }
+      }
+
+      step() {
+        if (!this.ready) return;
+        const dt = Math.min(0.05, this.clock.getDelta());
+        const t = this.clock.elapsedTime;
+
+        this.camTheta += (this.targetTheta - this.camTheta) * 0.12;
+        this.camPhi += (this.targetPhi - this.camPhi) * 0.12;
+        this.camRadius += (this.targetRadius - this.camRadius) * 0.12;
+
+        this.camera.position.set(
+          this.camRadius * Math.sin(this.camPhi) * Math.sin(this.camTheta),
+          this.camRadius * Math.cos(this.camPhi),
+          this.camRadius * Math.sin(this.camPhi) * Math.cos(this.camTheta)
+        );
+        this.camera.lookAt(0, 0.2, 0);
+
+        for (const node of this.pieceNodes.values()) {
+          let y = 0;
+          if (node.moveT < 1) {
+            node.moveT = Math.min(1, node.moveT + dt * 5.2);
+            const ease = 1 - Math.pow(1 - node.moveT, 3);
+            node.group.position.lerpVectors(node.startPos, node.targetPos, ease);
+            if (this.moveAnim === 'arc' || node.isKnight) y += Math.sin(node.moveT * Math.PI) * 1.05;
+          }
+          const isSel = this.selectedSq && node.group.userData?.r === this.selectedSq.r && node.group.userData?.c === this.selectedSq.c;
+          if (isSel && node.moveT >= 1) y += 0.2 + Math.sin(t * 5) * 0.04;
+          node.group.position.y = y;
+        }
+
+        if (this.checkRing.visible) {
+          const s = 0.95 + Math.sin(t * 6) * 0.12;
+          this.checkRing.scale.set(s, s, 1);
+        }
+
+        for (let i = this.particles.length - 1; i >= 0; i--) {
+          const p = this.particles[i];
+          p.vy -= 7 * dt;
+          p.mesh.position.x += p.vx * dt;
+          p.mesh.position.y += p.vy * dt;
+          p.mesh.position.z += p.vz * dt;
+          p.life -= dt;
+          p.mesh.material.opacity = Math.max(0, p.life);
+          if (p.life <= 0) {
+            this.fxGroup.remove(p.mesh);
+            p.mesh.material.dispose();
+            this.particles.splice(i, 1);
+          }
+        }
+        this.renderer.render(this.scene, this.camera);
+      }
+    }
+
+    /* =====================================================================
+     * 6. MAIN APPLICATION CONTROLLER (`App`)
+     * ===================================================================== */
+    const App = {
+      tab: 'play',
+      customSubtab: 'pieces',
+      viewMode: '2d', // Default crisp 2D for instant mobile speed, 1-tap toggle to 3D!
+      engine: new ChessEngine(),
+      board3D: null,
+
+      // Player Profile, Stats & Saved Designs
+      user: { uid: null, name: 'Player', wins: 0, draws: 0, losses: 0 },
+      design: cloneObj(BUILT_IN_DESIGNS[0]),
+      savedDesigns: [],
+      history: [],
+
+      // Match State
+      mode: 'ai', // 'ai' | 'offline2p' | 'online'
+      lastConfig: null,
+      playerColor: 'w',
+      aiLevel: 2,
+      aiThinking: false,
+      autoFlip2P: false,
+      flipped: false,
+      whiteName: 'Player',
+      blackName: 'AI Computer',
+      selectedSq: null,
+      legalMoves: [],
+      hintMove: null,
+      clocks: { w: 600000, b: 600000, inc: 0, unlimited: false },
+      clockTimer: null,
+
+      // Online / Friend Room State
+      onlineTransport: 'offline', // 'cloud' | 'local_link' | 'offline'
+      roomId: null,
+      roomCode: null,
+      roomUnsub: null,
+      roomsCache: [],
+      matchmaking: false,
+      _lastW: 0,
+      _lastH: 0,
+
+      loadLocal() {
+        try {
+          const raw = localStorage.getItem('nexus_chess_simple_v1');
+          if (!raw) return;
+          const s = JSON.parse(raw);
+          if (s.user) this.user = { ...this.user, ...s.user };
+          if (s.design && s.design.lightSquare) this.design = { ...cloneObj(BUILT_IN_DESIGNS[0]), ...s.design };
+          if (Array.isArray(s.savedDesigns)) this.savedDesigns = s.savedDesigns.slice(0, 24);
+          if (Array.isArray(s.history)) this.history = s.history.slice(0, 30);
+          if (s.viewMode === '3d' || s.viewMode === '2d') this.viewMode = s.viewMode;
+          if (typeof s.soundEnabled === 'boolean') SoundFX.enabled = s.soundEnabled;
+        } catch (e) {}
+      },
+
+      saveLocal() {
+        try {
+          localStorage.setItem('nexus_chess_simple_v1', JSON.stringify({
+            user: { name: this.user.name, wins: this.user.wins, draws: this.user.draws, losses: this.user.losses },
+            design: this.design,
+            savedDesigns: this.savedDesigns.slice(0, 24),
+            history: this.history.slice(0, 30),
+            viewMode: this.viewMode,
+            soundEnabled: SoundFX.enabled
+          }));
+        } catch (e) {}
+      },
+
+      init() {
+        this.loadLocal();
+        this.board3D = new Board3D(document.getElementById('threeHost'), (r, c) => this.onSquareClick(r, c));
+        this.board3D.init();
+        if (!this.board3D.ready) this.viewMode = '2d';
+
+        // Observe shared board container size so 2D & 3D always fit cleanly
+        const shared = document.getElementById('sharedBoard');
+        const onResize = () => {
+          const w = shared.clientWidth, h = shared.clientHeight;
+          if (!w || !h) return;
+          if (this.viewMode === '3d' && this.board3D.ready) this.board3D.resize();
+          else if (Math.abs(w - this._lastW) > 3 || Math.abs(h - this._lastH) > 3) {
+            this._lastW = w; this._lastH = h;
+            this.renderBoard(false);
+          }
+        };
+        if (window.ResizeObserver) new ResizeObserver(onResize).observe(shared);
+        window.addEventListener('resize', onResize);
+        window.addEventListener('keydown', (e) => { if (e.key === 'Escape') this.closeModal(); });
+
+        // Populate inputs & start default AI game immediately
+        this.syncHeaderControls();
+        document.getElementById('onlineNameInp').value = this.user.name;
+        document.getElementById('profileNameInp').value = this.user.name;
+
+        this.startMatch('ai', { playerColor: 'w', aiLevel: 2, timeControl: '600+0', whiteName: this.user.name, blackName: 'AI Computer (Medium)' });
+        this.setTab('play');
+
+        // Start 3D render loop (called inside window.onload)
+        const animate = () => {
+          if (this.board3D?.ready && this.viewMode === '3d') this.board3D.step();
+          requestAnimationFrame(animate);
+        };
+        requestAnimationFrame(animate);
+
+        // Auto-join friend invite URL (#room=CODE)
+        setTimeout(() => this.checkInviteHash(), 500);
+      },
+
+      checkInviteHash() {
+        const m = (window.location.hash || '').match(/room=([A-Z0-9]{4,8})/i);
+        const q = new URLSearchParams(window.location.search).get('room');
+        const code = (m && m[1]) || q;
+        if (code && window.NexusOnline) {
+          this.toast(`Joining room ${code.toUpperCase()}...`, 'info');
+          window.NexusOnline.joinRoomByCode(code.toUpperCase());
+        }
+      },
+
+      setTab(tab) {
+        this.tab = tab;
+        ['play', 'online', 'customize', 'saved'].forEach(id => {
+          const el = document.getElementById(`view-${id}`);
+          if (el) el.classList.toggle('hidden', id !== tab);
+        });
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.tab === tab);
+        });
+
+        const shared = document.getElementById('sharedBoard');
+        if (tab === 'play') {
+          document.getElementById('playBoardSlot').appendChild(shared);
+          this.renderBoard(true);
+        } else if (tab === 'customize') {
+          document.getElementById('customBoardSlot').appendChild(shared);
+          this.renderCustomControls();
+          this.renderBoard(true);
+        } else if (tab === 'online') {
+          document.getElementById('onlineNameInp').value = this.user.name;
+          this.renderOpenRooms();
+        } else if (tab === 'saved') {
+          this.renderSavedView();
+        }
+
+        setTimeout(() => {
+          if (this.board3D?.ready && this.viewMode === '3d') this.board3D.resize();
+          if (this.viewMode === '2d') this.renderBoard(false);
+        }, 50);
+      },
+
+      syncHeaderControls() {
+        const vb = document.getElementById('headerViewBtn');
+        const cl = document.getElementById('customViewLbl');
+        const sb = document.getElementById('headerSoundBtn');
+        const cr = document.getElementById('camAnglesRow');
+        if (vb) vb.textContent = this.viewMode === '3d' ? '3D View' : '2D View';
+        if (cl) cl.textContent = this.viewMode.toUpperCase();
+        if (sb) sb.textContent = SoundFX.enabled ? '🔊' : '🔇';
+        if (cr) cr.classList.toggle('hidden', this.viewMode !== '3d');
+      },
+
+      toggleViewMode() {
+        SoundFX.click();
+        if (this.viewMode === '2d') {
+          if (!this.board3D?.ready) { this.toast('3D WebGL is not supported on this device.', 'warn'); return; }
+          this.viewMode = '3d';
+          this.board3D.setCamera('front', this.flipped);
+        } else {
+          this.viewMode = '2d';
+        }
+        this.syncHeaderControls();
+        this.saveLocal();
+        this.renderBoard(true);
+      },
+
+      toggleSound() {
+        SoundFX.enabled = !SoundFX.enabled;
+        this.syncHeaderControls();
+        this.saveLocal();
+        if (SoundFX.enabled) SoundFX.click();
+      },
+
+      setCamera(preset) {
+        SoundFX.click();
+        if (this.board3D?.ready) this.board3D.setCamera(preset, this.flipped);
+      },
+
+      setPlayerName(val) {
+        const clean = (val || '').trim().slice(0, 18);
+        if (!clean) return;
+        this.user.name = clean;
+        document.getElementById('onlineNameInp').value = clean;
+        document.getElementById('profileNameInp').value = clean;
+        if (this.mode === 'ai') {
+          if (this.playerColor === 'w') this.whiteName = clean;
+          else this.blackName = clean;
+          this.updateHUD();
+        }
+        this.saveLocal();
+        if (window.NexusOnline) window.NexusOnline.syncProfile();
+        this.toast('Name updated!', 'success');
+      },
+
+      setNetworkStatus(transport, uid) {
+        this.onlineTransport = transport;
+        if (uid) this.user.uid = uid;
+        const dot = document.getElementById('netDot');
+        const lbl = document.getElementById('netStatusLabel');
+        const tTitle = document.getElementById('transportTitle');
+        const tDesc = document.getElementById('transportDesc');
+
+        if (transport === 'cloud') {
+          dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block';
+          lbl.textContent = 'Online Live';
+          tTitle.textContent = 'Global Cloud Multiplayer Connected';
+          tDesc.textContent = 'Play in real time across any device with Room Codes, Matchmaking, synchronized clocks, and chat.';
+        } else {
+          dot.className = 'w-1.5 h-1.5 rounded-full bg-sky-400 inline-block';
+          lbl.textContent = 'Offline + Local-Link';
+          tTitle.textContent = 'Instant Local-Link & Offline Ready';
+          tDesc.textContent = 'Offline AI & 2-Player work without internet. You can also test live Room Codes across two browser tabs right now!';
+        }
+        this.renderOpenRooms();
+      },
+
+      /* ------------------ MATCH LAUNCHERS & GAMEPLAY ------------------ */
+      parseTime(tc) {
+        if (!tc || tc === '0') return { w: 0, b: 0, inc: 0, unlimited: true };
+        const [base, inc] = tc.split('+').map(Number);
+        return { w: (base || 600) * 1000, b: (base || 600) * 1000, inc: (inc || 0) * 1000, unlimited: false };
+      },
+
+      stopClock() {
+        if (this.clockTimer) { clearInterval(this.clockTimer); this.clockTimer = null; }
+      },
+
+      startMatch(mode, opts = {}) {
+        this.stopClock();
+        if (this.roomUnsub && mode !== 'online') { this.roomUnsub(); this.roomUnsub = null; }
+        this.mode = mode;
+        this.lastConfig = { mode, opts: cloneObj(opts) };
+        this.engine = new ChessEngine(opts.fen);
+        this.playerColor = opts.playerColor || 'w';
+        this.aiLevel = opts.aiLevel || 2;
+        this.autoFlip2P = !!opts.autoFlip2P;
+        this.flipped = this.playerColor === 'b';
+        this.whiteName = opts.whiteName || this.user.name;
+        this.blackName = opts.blackName || 'AI Computer';
+        this.clocks = this.parseTime(opts.timeControl || '600+0');
+        this.roomId = opts.roomId || null;
+        this.roomCode = opts.roomCode || null;
+        this.selectedSq = null;
+        this.legalMoves = [];
+        this.hintMove = null;
+        this.aiThinking = false;
+
+        document.getElementById('statusBanner').classList.add('hidden');
+        document.getElementById('roomShareCard').classList.toggle('hidden', !this.roomCode);
+        if (this.roomCode) document.getElementById('roomCodeLabel').textContent = this.roomCode;
+        document.getElementById('chatBoxWrap').classList.toggle('hidden', mode !== 'online');
+        document.getElementById('chatBoxWrap').classList.toggle('flex', mode === 'online');
+        document.getElementById('btnUndo').disabled = (mode === 'online');
+        document.getElementById('btnHint').disabled = (mode === 'online');
+
+        const tag = document.getElementById('activeModeTag');
+        tag.textContent = mode === 'ai' ? 'VS AI' : (mode === 'offline2p' ? 'OFFLINE 2P' : 'ONLINE LIVE');
+
+        if (this.board3D?.ready) this.board3D.setCamera('front', this.flipped);
+        this.updateHUD();
+        this.renderBoard(true);
+
+        if (!this.clocks.unlimited) this.startClockLoop();
+        if (mode === 'ai' && this.playerColor === 'b') this.triggerAI();
+      },
+
+      openNewMatchModal(kind) {
+        SoundFX.click();
+        if (kind === 'ai') {
+          this.openModal(`
+            <div class="space-y-4">
+              <div class="flex items-center justify-between">
+                <h3 class="font-bold text-lg text-white">🤖 Play vs AI Computer</h3>
+                <button onclick="App.closeModal()" class="btn-ghost px-2.5 py-1 rounded-lg text-xs">✕</button>
+              </div>
+              <div class="space-y-3 text-xs">
+                <div>
+                  <label class="text-slate-400 block mb-1">Difficulty</label>
+                  <select id="mAiLevel" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-white">
+                    <option value="1">Easy (Beginner)</option>
+                    <option value="2" selected>Medium (Club)</option>
+                    <option value="3">Hard (Tactical)</option>
+                    <option value="4">Master (Strong)</option>
+                  </select>
+                </div>
+                <div class="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label class="text-slate-400 block mb-1">Play As</label>
+                    <select id="mAiColor" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-white">
+                      <option value="w">White</option>
+                      <option value="b">Black</option>
+                      <option value="r">Random</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="text-slate-400 block mb-1">Chess Timer</label>
+                    <select id="mAiTime" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-white">
+                      <option value="0">Unlimited</option>
+                      <option value="180+2">3+2 Blitz</option>
+                      <option value="300+0">5+0 Blitz</option>
+                      <option value="600+0" selected>10+0 Rapid</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+              <button onclick="App.launchAIFromModal()" class="btn-primary w-full py-3 rounded-xl text-xs font-bold text-white">Start Match</button>
+            </div>
+          `);
+        } else {
+          this.openModal(`
+            <div class="space-y-4">
+              <div class="flex items-center justify-between">
+                <h3 class="font-bold text-lg text-white">👥 Offline 2-Player</h3>
+                <button onclick="App.closeModal()" class="btn-ghost px-2.5 py-1 rounded-lg text-xs">✕</button>
+              </div>
+              <div class="space-y-3 text-xs">
+                <div class="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label class="text-slate-400 block mb-1">White Player</label>
+                    <input id="mP1" value="Player 1" maxlength="16" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+                  </div>
+                  <div>
+                    <label class="text-slate-400 block mb-1">Black Player</label>
+                    <input id="mP2" value="Player 2" maxlength="16" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+                  </div>
+                </div>
+                <div>
+                  <label class="text-slate-400 block mb-1">Chess Timer</label>
+                  <select id="mP2Time" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-white">
+                    <option value="0">Unlimited</option>
+                    <option value="300+0">5+0 Blitz</option>
+                    <option value="600+0" selected>10+0 Rapid</option>
+                    <option value="900+10">15+10 Classical</option>
+                  </select>
+                </div>
+                <label class="flex items-center justify-between p-2.5 rounded-xl bg-slate-900 border border-slate-700 cursor-pointer">
+                  <span>Auto-Flip Board Each Turn</span>
+                  <input id="mAutoFlip" type="checkbox" class="accent-sky-400" />
+                </label>
+              </div>
+              <button onclick="App.launch2PFromModal()" class="btn-primary w-full py-3 rounded-xl text-xs font-bold text-white">Start Pass & Play</button>
+            </div>
+          `);
+        }
+      },
+
+      launchAIFromModal() {
+        const lv = parseInt(document.getElementById('mAiLevel').value, 10) || 2;
+        let col = document.getElementById('mAiColor').value;
+        if (col === 'r') col = Math.random() < 0.5 ? 'w' : 'b';
+        const tc = document.getElementById('mAiTime').value;
+        const names = { 1: 'Easy', 2: 'Medium', 3: 'Hard', 4: 'Master' };
+        this.closeModal();
+        this.setTab('play');
+        this.startMatch('ai', {
+          playerColor: col, aiLevel: lv, timeControl: tc,
+          whiteName: col === 'w' ? this.user.name : `AI (${names[lv]})`,
+          blackName: col === 'b' ? this.user.name : `AI (${names[lv]})`
+        });
+      },
+
+      launch2PFromModal() {
+        const w = document.getElementById('mP1').value.trim() || 'Player 1';
+        const b = document.getElementById('mP2').value.trim() || 'Player 2';
+        const tc = document.getElementById('mP2Time').value;
+        const flip = document.getElementById('mAutoFlip').checked;
+        this.closeModal();
+        this.setTab('play');
+        this.startMatch('offline2p', { playerColor: 'both', timeControl: tc, whiteName: w, blackName: b, autoFlip2P: flip });
+      },
+
+      rematch() {
+        if (this.mode === 'online') { this.setTab('online'); return; }
+        if (this.lastConfig) this.startMatch(this.lastConfig.mode, this.lastConfig.opts);
+        else this.startMatch('ai', { playerColor: 'w', aiLevel: 2, timeControl: '600+0', whiteName: this.user.name, blackName: 'AI Computer' });
+      },
+
+      /* ------------------ BOARD RENDERING (2D + 3D) ------------------ */
+      renderBoard(rebuildOpts = false) {
+        const host3D = document.getElementById('threeHost');
+        const host2D = document.getElementById('board2DHost');
+
+        if (this.viewMode === '3d' && this.board3D?.ready) {
+          host3D.classList.remove('hidden');
+          host2D.classList.add('hidden');
+          this.board3D.sync(this.engine, this.design, this.selectedSq, this.legalMoves, this.hintMove, rebuildOpts);
+          this.board3D.resize();
+        } else {
+          host3D.classList.add('hidden');
+          host2D.classList.remove('hidden');
+          this.render2D(host2D);
+        }
+      },
+
+      render2D(container) {
+        const d = this.design;
+        const rows = this.flipped ? [7,6,5,4,3,2,1,0] : [0,1,2,3,4,5,6,7];
+        const cols = this.flipped ? [7,6,5,4,3,2,1,0] : [0,1,2,3,4,5,6,7];
+        const chkKing = (this.engine.status === 'check' || this.engine.status === 'checkmate') ? this.engine.findKing(this.engine.turn) : null;
+        const texCls = `tex-${d.boardTexture || 'smooth'}`;
+
+        const pad = 16;
+        const sz = Math.floor(Math.min(Math.max(200, (container.clientWidth || 360) - pad), Math.max(200, (container.clientHeight || 360) - pad)));
+
+        let html = `<div class="relative shrink-0" style="width:${sz}px; height:${sz}px;">`;
+        html += `<div class="board-2d rounded-xl overflow-hidden" style="border:6px solid ${d.borderColor}; box-shadow:0 14px 36px rgba(0,0,0,0.52);">`;
+        for (const r of rows) {
+          for (const c of cols) {
+            const isLight = (r + c) % 2 === 0;
+            const bg = isLight ? d.lightSquare : d.darkSquare;
+            const p = this.engine.board[r][c];
+            const isSel = this.selectedSq && this.selectedSq.r === r && this.selectedSq.c === c;
+            const isLast = this.engine.lastMove && ((this.engine.lastMove.fromR === r && this.engine.lastMove.fromC === c) || (this.engine.lastMove.toR === r && this.engine.lastMove.toC === c));
+            const isArrived = this.engine.lastMove && this.engine.lastMove.toR === r && this.engine.lastMove.toC === c;
+            const isChk = chkKing && chkKing.r === r && chkKing.c === c;
+            const leg = this.legalMoves.find(m => m.toR === r && m.toC === c);
+
+            let cls = `sq-2d ${texCls}`;
+            if (isSel) cls += ' sq-selected';
+            else if (isLast) cls += ' sq-last';
+            if (isChk) cls += ' sq-check';
+
+            const showFile = d.showCoords && r === (this.flipped ? 0 : 7);
+            const showRank = d.showCoords && c === (this.flipped ? 7 : 0);
+
+            html += `<div class="${cls}" style="background-color:${bg};" onclick="App.onSquareClick(${r},${c})">`;
+            if (showRank) html += `<span class="absolute top-0.5 left-1 text-[10px] font-mono font-bold opacity-75 pointer-events-none" style="color:${isLight ? '#0f172a' : '#f8fafc'}">${8 - r}</span>`;
+            if (showFile) html += `<span class="absolute bottom-0.5 right-1 text-[10px] font-mono font-bold opacity-75 pointer-events-none" style="color:${isLight ? '#0f172a' : '#f8fafc'}">${FILES[c]}</span>`;
+            if (p) html += renderPieceSVG(p.type, p.color, d, isArrived ? 'piece-pop' : '');
+            if (leg) html += leg.capture ? `<div class="legal-ring"></div>` : `<div class="legal-dot"></div>`;
+            html += `</div>`;
+          }
+        }
+        html += `</div>`;
+
+        if (this.hintMove) {
+          const xy = (r, c) => ({ x: (this.flipped ? 7 - c : c) * 12.5 + 6.25, y: (this.flipped ? 7 - r : r) * 12.5 + 6.25 });
+          const a = xy(this.hintMove.fromR, this.hintMove.fromC), b = xy(this.hintMove.toR, this.hintMove.toC);
+          html += `<svg viewBox="0 0 100 100" class="absolute inset-0 w-full h-full pointer-events-none p-1.5">
+            <defs><marker id="hArrow" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto"><polygon points="0 0, 6 3, 0 6" fill="#10b981"/></marker></defs>
+            <line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#10b981" stroke-width="2.4" stroke-opacity="0.9" marker-end="url(#hArrow)" stroke-linecap="round"/>
+          </svg>`;
+        }
+        html += `</div>`;
+        container.innerHTML = html;
+      },
+
+      /* ------------------ MOVE INTERACTION ------------------ */
+      onSquareClick(r, c) {
+        if (this.tab !== 'play') return;
+        if (this.engine.isGameOver() || this.aiThinking) return;
+
+        const turn = this.engine.turn;
+        if (this.mode === 'ai' && turn !== this.playerColor) return;
+        if (this.mode === 'online' && window.NexusOnline && !window.NexusOnline.canMove(this.engine)) {
+          this.toast('Waiting for opponent’s turn.', 'info');
+          return;
+        }
+
+        if (this.selectedSq) {
+          const match = this.legalMoves.find(m => m.toR === r && m.toC === c);
+          if (match) {
+            if (match.isPromo) this.openPromoModal(match.fromR, match.fromC, match.toR, match.toC, turn);
+            else this.executeUserMove(match.fromR, match.fromC, match.toR, match.toC, 'q');
+            return;
+          }
+        }
+
+        const p = this.engine.board[r][c];
+        if (p && p.color === turn) {
+          this.selectedSq = { r, c };
+          this.legalMoves = this.engine.getLegalMoves(r, c);
+          SoundFX.click();
+        } else {
+          this.selectedSq = null;
+          this.legalMoves = [];
+        }
+        this.renderBoard(false);
+      },
+
+      openPromoModal(fr, fc, tr, tc, color) {
+        const opts = [['q', 'Queen'], ['r', 'Rook'], ['b', 'Bishop'], ['n', 'Knight']];
+        this.openModal(`
+          <div class="text-center space-y-4">
+            <h3 class="font-bold text-base text-white">Promote Pawn</h3>
+            <div class="grid grid-cols-4 gap-2">
+              ${opts.map(([t, nm]) => `
+                <button onclick="App.closeModal(); App.executeUserMove(${fr},${fc},${tr},${tc},'${t}')" class="surface-soft rounded-xl p-2.5 flex flex-col items-center gap-1">
+                  <div class="w-11 h-11 flex items-center justify-center">${renderPieceSVG(t, color, this.design)}</div>
+                  <span class="text-[11px] font-medium">${nm}</span>
+                </button>`).join('')}
+            </div>
+            <button onclick="App.closeModal()" class="btn-ghost px-4 py-1.5 rounded-xl text-xs text-slate-400">Cancel</button>
+          </div>
+        `);
+      },
+
+      executeUserMove(fr, fc, tr, tc, promo) {
+        const rec = this.commitMove(fr, fc, tr, tc, promo);
+        if (!rec) return;
+
+        if (this.mode === 'online' && window.NexusOnline) {
+          window.NexusOnline.submitMove(rec, this.clocks).catch(err => {
+            this.engine.undo();
+            this.renderBoard({ silent: true });
+            this.updateHUD();
+            this.toast('Move sync error: ' + err.message, 'error');
+          });
+          return;
+        }
+
+        if (this.mode === 'offline2p' && this.autoFlip2P && !this.engine.isGameOver()) {
+          setTimeout(() => this.flipBoard(), 300);
+        }
+        if (this.mode === 'ai' && !this.engine.isGameOver()) {
+          this.triggerAI();
+        }
+      },
+
+      commitMove(fr, fc, tr, tc, promo = 'q', silent = false) {
+        const rec = this.engine.makeMove(fr, fc, tr, tc, promo);
+        if (!rec) return null;
+
+        if (!this.clocks.unlimited && this.engine.history.length > 1) {
+          this.clocks[rec.color] += this.clocks.inc;
+        }
+        this.selectedSq = null;
+        this.legalMoves = [];
+        this.hintMove = null;
+
+        if (!silent) {
+          if (this.engine.status === 'checkmate') SoundFX.win();
+          else if (this.engine.status === 'check') SoundFX.check();
+          else if (rec.castle) SoundFX.castle();
+          else if (rec.captured) SoundFX.capture();
+          else SoundFX.move();
+        }
+
+        this.renderBoard(false);
+        this.updateHUD();
+        if (this.engine.isGameOver()) this.onGameOver();
+        return rec;
+      },
+
+      triggerAI() {
+        if (this.engine.isGameOver() || this.aiThinking) return;
+        this.aiThinking = true;
+        document.getElementById('aiBadge').classList.remove('hidden');
+        setTimeout(() => {
+          const mv = this.engine.getBestMove(this.aiLevel);
+          this.aiThinking = false;
+          document.getElementById('aiBadge').classList.add('hidden');
+          if (mv && !this.engine.isGameOver()) this.commitMove(mv.fromR, mv.fromC, mv.toR, mv.toC, 'q');
+        }, 260);
+      },
+
+      undoMove() {
+        if (this.mode === 'online' || !this.engine.history.length || this.aiThinking) return;
+        this.engine.undo();
+        if (this.mode === 'ai' && this.engine.turn !== this.playerColor && this.engine.history.length) this.engine.undo();
+        this.selectedSq = null;
+        this.legalMoves = [];
+        this.hintMove = null;
+        SoundFX.click();
+        this.renderBoard({ silent: true });
+        this.updateHUD();
+      },
+
+      showHint() {
+        if (this.mode === 'online' || this.engine.isGameOver()) return;
+        const mv = this.engine.getBestMove(2);
+        if (!mv) return;
+        this.hintMove = mv;
+        this.toast(`Best move: ${FILES[mv.fromC]}${8 - mv.fromR} → ${FILES[mv.toC]}${8 - mv.toR}`, 'info');
+        this.renderBoard(false);
+      },
+
+      flipBoard() {
+        SoundFX.click();
+        this.flipped = !this.flipped;
+        if (this.board3D?.ready) this.board3D.setCamera('front', this.flipped);
+        this.renderBoard(false);
+        this.updateHUD();
+      },
+
+      offerDraw() {
+        if (this.engine.isGameOver()) return;
+        if (this.mode === 'ai') {
+          const ev = this.engine.evaluate();
+          const aiAdv = this.playerColor === 'w' ? -ev : ev;
+          if (aiAdv < -180 && this.engine.history.length >= 16) {
+            this.engine.forceEnd('draw', null, 'Draw by Agreement');
+            this.onGameOver();
+          } else {
+            this.toast('AI declined the draw — keep playing!', 'info');
+          }
+        } else if (this.mode === 'online' && window.NexusOnline) {
+          window.NexusOnline.offerDraw();
+          this.toast('Draw offer sent!', 'info');
+        } else {
+          this.openConfirm('Accept Draw?', 'End this game in a draw by agreement?', () => {
+            this.engine.forceEnd('draw', null, 'Draw by Agreement');
+            this.onGameOver();
+          });
+        }
+      },
+
+      confirmResign() {
+        if (this.engine.isGameOver()) return;
+        this.openConfirm('Resign Match?', 'Forfeit this game to your opponent?', () => {
+          const loser = this.mode === 'offline2p' ? this.engine.turn : this.playerColor;
+          const winner = loser === 'w' ? 'b' : 'w';
+          this.engine.forceEnd('resigned', winner, 'Resignation');
+          if (this.mode === 'online' && window.NexusOnline) window.NexusOnline.finishRoom(winner, 'Resignation');
+          this.onGameOver();
+        });
+      },
+
+      /* ------------------ CHESS TIMERS & HUD ------------------ */
+      fmtClock(ms) {
+        if (this.clocks.unlimited) return '∞';
+        const s = Math.max(0, Math.ceil(ms / 1000));
+        return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+      },
+
+      startClockLoop() {
+        this.stopClock();
+        let last = Date.now();
+        this.clockTimer = setInterval(() => {
+          const now = Date.now();
+          const dt = now - last;
+          last = now;
+          if (this.engine.isGameOver() || this.engine.history.length === 0) return;
+          const t = this.engine.turn;
+          this.clocks[t] -= dt;
+          if (this.clocks[t] <= 0) {
+            this.clocks[t] = 0;
+            const w = t === 'w' ? 'b' : 'w';
+            this.engine.forceEnd('timeout', w, 'Time Out');
+            if (this.mode === 'online' && window.NexusOnline) window.NexusOnline.finishRoom(w, 'Time Out');
+            this.updateClocks();
+            this.onGameOver();
+            return;
+          }
+          this.updateClocks();
+        }, 200);
+      },
+
+      updateClocks() {
+        const topC = this.flipped ? 'w' : 'b';
+        const botC = this.flipped ? 'b' : 'w';
+        const tEl = document.getElementById('topClock');
+        const bEl = document.getElementById('botClock');
+        tEl.textContent = this.fmtClock(this.clocks[topC]);
+        bEl.textContent = this.fmtClock(this.clocks[botC]);
+        tEl.className = `px-3.5 py-1.5 rounded-xl border font-mono text-base font-bold min-w-[78px] text-center ${!this.clocks.unlimited && this.engine.turn === topC ? 'bg-sky-500/20 border-sky-400 text-white' : 'bg-slate-950 border-slate-700 text-slate-300'}`;
+        bEl.className = `px-3.5 py-1.5 rounded-xl border font-mono text-base font-bold min-w-[78px] text-center ${!this.clocks.unlimited && this.engine.turn === botC ? 'bg-sky-500/20 border-sky-400 text-white' : 'bg-slate-950 border-slate-700 text-slate-300'}`;
+      },
+
+      updateHUD() {
+        const topC = this.flipped ? 'w' : 'b';
+        const botC = this.flipped ? 'b' : 'w';
+        document.getElementById('topName').textContent = topC === 'w' ? this.whiteName : this.blackName;
+        document.getElementById('topSideBadge').textContent = topC === 'w' ? 'WHITE' : 'BLACK';
+        document.getElementById('topAvatar').textContent = topC === 'w' ? '♔' : '♚';
+        document.getElementById('botName').textContent = botC === 'w' ? this.whiteName : this.blackName;
+        document.getElementById('botSideBadge').textContent = botC === 'w' ? 'WHITE' : 'BLACK';
+        document.getElementById('botAvatar').textContent = botC === 'w' ? '♔' : '♚';
+
+        const caps = (c) => this.engine.captured[c].map(pt => GLYPHS[c === 'w' ? 'b' : 'w'][pt]).join('');
+        document.getElementById('topCaptured').textContent = caps(topC);
+        document.getElementById('botCaptured').textContent = caps(botC);
+
+        const pill = document.getElementById('turnBadge');
+        if (this.engine.isGameOver()) {
+          pill.textContent = (this.engine.endReason || 'GAME OVER').toUpperCase();
+          pill.className = 'px-2.5 py-1 rounded-full text-[10px] sm:text-xs font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-400/50';
+        } else if (this.engine.status === 'check') {
+          pill.textContent = `CHECK! ${this.engine.turn === 'w' ? 'WHITE' : 'BLACK'}`;
+          pill.className = 'px-2.5 py-1 rounded-full text-[10px] sm:text-xs font-mono font-bold bg-rose-500/25 text-rose-200 border border-rose-400 animate-pulse';
+        } else {
+          pill.textContent = this.engine.turn === 'w' ? 'WHITE TURN' : 'BLACK TURN';
+          pill.className = 'px-2.5 py-1 rounded-full text-[10px] sm:text-xs font-mono font-bold bg-sky-500/15 text-sky-300 border border-sky-400/35';
+        }
+
+        const ml = document.getElementById('moveList');
+        let html = '';
+        for (let i = 0; i < this.engine.history.length; i += 2) {
+          const m1 = this.engine.history[i], m2 = this.engine.history[i + 1];
+          html += `<div class="grid grid-cols-12 px-1.5 py-0.5 rounded ${i + 2 >= this.engine.history.length ? 'bg-sky-500/15 text-white' : 'text-slate-300'}">
+            <span class="col-span-2 text-slate-500">${i / 2 + 1}.</span>
+            <span class="col-span-5 font-semibold">${m1 ? m1.san : ''}</span>
+            <span class="col-span-5">${m2 ? m2.san : ''}</span>
+          </div>`;
+        }
+        ml.innerHTML = html || `<div class="text-slate-500 text-center py-6 text-xs">Tap any piece to make your first move.</div>`;
+        ml.scrollTop = ml.scrollHeight;
+        this.updateClocks();
+      },
+
+      onGameOver() {
+        this.stopClock();
+        const w = this.engine.winner;
+        let resLabel = w === 'w' ? 'White Wins' : (w === 'b' ? 'Black Wins' : 'Draw');
+        if (this.mode === 'ai' || this.mode === 'online') {
+          if (w === this.playerColor) { this.user.wins++; resLabel = 'Win'; }
+          else if (w && w !== this.playerColor) { this.user.losses++; resLabel = 'Loss'; }
+          else { this.user.draws++; resLabel = 'Draw'; }
+        }
+        this.history.unshift({
+          date: new Date().toLocaleDateString(),
+          mode: this.mode.toUpperCase(),
+          white: this.whiteName,
+          black: this.blackName,
+          result: resLabel,
+          reason: this.engine.endReason || this.engine.status,
+          pgn: this.engine.toPGN(this.whiteName, this.blackName)
+        });
+        if (this.history.length > 30) this.history.pop();
+        this.saveLocal();
+        if (window.NexusOnline) window.NexusOnline.syncProfile();
+
+        this.openModal(`
+          <div class="text-center space-y-4">
+            <div class="text-5xl">${w ? '🏆' : '🤝'}</div>
+            <h3 class="text-2xl font-extrabold text-white">${w === 'w' ? 'White Wins!' : (w === 'b' ? 'Black Wins!' : 'Draw Game')}</h3>
+            <p class="text-sm text-sky-300 font-mono">${this.engine.endReason || this.engine.status}</p>
+            <div class="flex flex-wrap gap-2 justify-center pt-1">
+              <button onclick="App.closeModal(); App.rematch();" class="btn-primary px-5 py-2.5 rounded-xl text-xs font-bold text-white">Play Again</button>
+              <button onclick="App.copyText(App.engine.toPGN(App.whiteName, App.blackName), 'PGN copied!')" class="btn-ghost px-4 py-2.5 rounded-xl text-xs">Copy PGN</button>
+              <button onclick="App.closeModal()" class="btn-ghost px-4 py-2.5 rounded-xl text-xs">Close</button>
+            </div>
+          </div>
+        `);
+      },
+
+      /* ------------------ CUSTOMIZER (PIECES + BOARD + SAVE) ------------------ */
+      setCustomSubtab(sub) {
+        this.customSubtab = sub;
+        const pBtn = document.getElementById('cTabPieces');
+        const bBtn = document.getElementById('cTabBoard');
+        const onCls = 'py-2 rounded-lg text-xs font-bold bg-sky-500/20 text-sky-300 border border-sky-400/40';
+        const offCls = 'py-2 rounded-lg text-xs font-bold text-slate-400 hover:text-white border border-transparent';
+        pBtn.className = sub === 'pieces' ? onCls : offCls;
+        bBtn.className = sub === 'board' ? onCls : offCls;
+        this.renderCustomControls();
+      },
+
+      renderCustomControls() {
+        const host = document.getElementById('customControlsHost');
+        const d = this.design;
+        document.getElementById('activeDesignBadge').textContent = `Active: ${d.name || 'Custom Design'}`;
+
+        if (this.customSubtab === 'pieces') {
+          host.innerHTML = `
+            <div class="space-y-4">
+              <div>
+                <div class="text-[11px] font-mono uppercase text-slate-400 mb-2">Piece Design & Style</div>
+                <div class="grid grid-cols-2 gap-2">
+                  ${PIECE_STYLES.map(s => `
+                    <button onclick="App.updateDesign({pieceStyle:'${s.id}'}, {pieces:true})" class="px-3 py-2.5 rounded-xl text-xs font-semibold border text-left transition ${d.pieceStyle === s.id ? 'bg-sky-500/20 border-sky-400 text-sky-200' : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-slate-500'}">${s.label}</button>
+                  `).join('')}
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-3 pt-1">
+                <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-3 space-y-2">
+                  <div class="text-xs font-bold text-white">♔ White Pieces</div>
+                  <label class="flex items-center justify-between text-[11px] text-slate-400">
+                    <span>Main Color</span>
+                    <input type="color" value="${d.whiteColor}" onchange="App.updateDesign({whiteColor:this.value}, {pieces:true})" class="w-9 h-7 rounded bg-transparent cursor-pointer" />
+                  </label>
+                  <label class="flex items-center justify-between text-[11px] text-slate-400">
+                    <span>Accent / Trim</span>
+                    <input type="color" value="${d.whiteAccent}" onchange="App.updateDesign({whiteAccent:this.value}, {pieces:true})" class="w-9 h-7 rounded bg-transparent cursor-pointer" />
+                  </label>
+                </div>
+                <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-3 space-y-2">
+                  <div class="text-xs font-bold text-white">♚ Black Pieces</div>
+                  <label class="flex items-center justify-between text-[11px] text-slate-400">
+                    <span>Main Color</span>
+                    <input type="color" value="${d.blackColor}" onchange="App.updateDesign({blackColor:this.value}, {pieces:true})" class="w-9 h-7 rounded bg-transparent cursor-pointer" />
+                  </label>
+                  <label class="flex items-center justify-between text-[11px] text-slate-400">
+                    <span>Accent / Trim</span>
+                    <input type="color" value="${d.blackAccent}" onchange="App.updateDesign({blackAccent:this.value}, {pieces:true})" class="w-9 h-7 rounded bg-transparent cursor-pointer" />
+                  </label>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="text-[11px] text-slate-400 block mb-1">3D Finish</label>
+                  <select onchange="App.updateDesign({pieceFinish:this.value}, {pieces:true})" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+                    ${[['gloss','Glossy'],['matte','Matte'],['metallic','Metallic'],['crystal','Crystal Glass']].map(([k, l]) => `<option value="${k}" ${d.pieceFinish === k ? 'selected' : ''}>${l}</option>`).join('')}
+                  </select>
+                </div>
+                <div>
+                  <label class="text-[11px] text-slate-400 block mb-1">Move Animation</label>
+                  <select onchange="App.updateDesign({moveAnim:this.value}, false)" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+                    ${[['arc','Arc Jump'],['slide','Smooth Slide'],['instant','Instant']].map(([k, l]) => `<option value="${k}" ${d.moveAnim === k ? 'selected' : ''}>${l}</option>`).join('')}
+                  </select>
+                </div>
+              </div>
+            </div>`;
+        } else {
+          host.innerHTML = `
+            <div class="space-y-4">
+              <div>
+                <div class="text-[11px] font-mono uppercase text-slate-400 mb-2">Board Theme Presets</div>
+                <div class="grid grid-cols-2 gap-2">
+                  ${BOARD_PRESETS.map(b => `
+                    <button onclick="App.applyBoardPreset('${b.id}')" class="px-2.5 py-2 rounded-xl text-xs font-semibold border flex items-center gap-2 transition ${d.boardPreset === b.id ? 'bg-sky-500/20 border-sky-400 text-sky-200' : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-slate-500'}">
+                      <span class="flex shrink-0"><span class="w-3 h-4 rounded-l" style="background:${b.light}"></span><span class="w-3 h-4 rounded-r" style="background:${b.dark}"></span></span>
+                      <span class="truncate">${b.label}</span>
+                    </button>`).join('')}
+                </div>
+              </div>
+
+              <div class="grid grid-cols-3 gap-2.5">
+                <label class="bg-slate-950/60 border border-slate-800 rounded-xl p-2.5 text-[11px] text-slate-400 space-y-1.5">
+                  <span class="block">Light Sq</span>
+                  <input type="color" value="${d.lightSquare}" onchange="App.updateDesign({lightSquare:this.value, boardPreset:'custom'}, {board:true})" class="w-full h-8 rounded bg-transparent cursor-pointer" />
+                </label>
+                <label class="bg-slate-950/60 border border-slate-800 rounded-xl p-2.5 text-[11px] text-slate-400 space-y-1.5">
+                  <span class="block">Dark Sq</span>
+                  <input type="color" value="${d.darkSquare}" onchange="App.updateDesign({darkSquare:this.value, boardPreset:'custom'}, {board:true})" class="w-full h-8 rounded bg-transparent cursor-pointer" />
+                </label>
+                <label class="bg-slate-950/60 border border-slate-800 rounded-xl p-2.5 text-[11px] text-slate-400 space-y-1.5">
+                  <span class="block">Border</span>
+                  <input type="color" value="${d.borderColor}" onchange="App.updateDesign({borderColor:this.value, boardPreset:'custom'}, {board:true})" class="w-full h-8 rounded bg-transparent cursor-pointer" />
+                </label>
+              </div>
+
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="text-[11px] text-slate-400 block mb-1">Board Texture</label>
+                  <select onchange="App.updateDesign({boardTexture:this.value}, {board:true})" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+                    ${[['smooth','Smooth Matte'],['wood','Wood Grain'],['marble','Marble Vein'],['glass','Frosted Glass'],['cyber','Cyber Grid']].map(([k, l]) => `<option value="${k}" ${d.boardTexture === k ? 'selected' : ''}>${l}</option>`).join('')}
+                  </select>
+                </div>
+                <label class="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-200 cursor-pointer self-end h-[34px]">
+                  <span>Coords (a-h)</span>
+                  <input type="checkbox" ${d.showCoords ? 'checked' : ''} onchange="App.updateDesign({showCoords:this.checked}, {board:true})" class="accent-sky-400" />
+                </label>
+              </div>
+            </div>`;
+        }
+      },
+
+      updateDesign(patch, rebuildOpts) {
+        this.design = { ...this.design, ...patch };
+        SoundFX.click();
+        this.saveLocal();
+        this.renderBoard(rebuildOpts);
+        if (this.tab === 'customize') this.renderCustomControls();
+      },
+
+      applyBoardPreset(id) {
+        const b = BOARD_PRESETS.find(x => x.id === id);
+        if (!b) return;
+        this.updateDesign({
+          boardPreset: b.id, lightSquare: b.light, darkSquare: b.dark, borderColor: b.border, boardTexture: b.texture
+        }, { board: true });
+      },
+
+      applyFullDesign(designObj) {
+        this.design = cloneObj(designObj);
+        this.saveLocal();
+        this.renderBoard(true);
+        if (this.tab === 'customize') this.renderCustomControls();
+        if (this.tab === 'saved') this.renderSavedView();
+        this.toast(`Applied "${designObj.name}"`, 'success');
+      },
+
+      promptSaveDesign() {
+        this.openModal(`
+          <div class="space-y-4">
+            <h3 class="font-bold text-base text-white">💾 Save Custom Design</h3>
+            <p class="text-xs text-slate-400">Saves your current chess piece style, colors, and board theme.</p>
+            <input id="saveDesignName" type="text" maxlength="26" value="${this.escapeHTML(this.design.name || 'My Custom Chess')}" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white outline-none focus:border-sky-400" />
+            <div class="flex gap-2 justify-end">
+              <button onclick="App.closeModal()" class="btn-ghost px-4 py-2 rounded-xl text-xs">Cancel</button>
+              <button onclick="App.saveCurrentDesign()" class="btn-primary px-5 py-2 rounded-xl text-xs font-bold text-white">Save</button>
+            </div>
+          </div>
+        `);
+      },
+
+      saveCurrentDesign() {
+        const name = (document.getElementById('saveDesignName').value || '').trim() || 'Custom Design';
+        const copy = cloneObj(this.design);
+        copy.id = 'custom_' + Date.now();
+        copy.name = name;
+        copy.builtIn = false;
+        this.savedDesigns.unshift(copy);
+        this.design = cloneObj(copy);
+        this.saveLocal();
+        if (window.NexusOnline) window.NexusOnline.saveDesign(copy);
+        this.closeModal();
+        this.renderSavedView();
+        if (this.tab === 'customize') this.renderCustomControls();
+        this.toast(`Saved "${name}"!`, 'success');
+      },
+
+      deleteSavedDesign(id) {
+        this.openConfirm('Delete Design?', 'Remove this saved piece & board design?', () => {
+          this.savedDesigns = this.savedDesigns.filter(x => x.id !== id);
+          this.saveLocal();
+          if (window.NexusOnline) window.NexusOnline.deleteDesign(id);
+          this.renderSavedView();
+          this.toast('Design deleted.', 'info');
+        });
+      },
+
+      exportDesignJSON() {
+        const blob = new Blob([JSON.stringify(this.design, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${(this.design.name || 'chess_design').replace(/\s+/g, '_').toLowerCase()}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        this.toast('Design exported!', 'success');
+      },
+
+      importDesignJSON(ev) {
+        const file = ev.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(String(reader.result));
+            if (!parsed.lightSquare || !parsed.darkSquare) throw new Error();
+            parsed.id = 'imp_' + Date.now();
+            parsed.builtIn = false;
+            parsed.name = parsed.name || 'Imported Design';
+            this.savedDesigns.unshift(parsed);
+            this.applyFullDesign(parsed);
+          } catch (e) {
+            this.toast('Invalid design JSON file.', 'error');
+          }
+        };
+        reader.readAsText(file);
+        ev.target.value = '';
+      },
+
+      renderSavedView() {
+        document.getElementById('profileNameInp').value = this.user.name;
+        document.getElementById('statWins').textContent = this.user.wins;
+        document.getElementById('statDraws').textContent = this.user.draws;
+        document.getElementById('statLosses').textContent = this.user.losses;
+
+        const cardHTML = (d, removable) => `
+          <div class="surface-soft rounded-2xl p-3.5 flex items-center justify-between gap-2 ${this.design.id === d.id ? 'border-sky-400/70' : ''}">
+            <button onclick="App.applyFullDesign(App.findDesign('${d.id}'))" class="flex items-center gap-3 text-left min-w-0 flex-1">
+              <div class="flex shrink-0 rounded-lg overflow-hidden border border-slate-700">
+                <span class="w-4 h-8" style="background:${d.lightSquare}"></span>
+                <span class="w-4 h-8" style="background:${d.darkSquare}"></span>
+              </div>
+              <div class="min-w-0">
+                <div class="text-xs font-bold text-white truncate">${this.escapeHTML(d.name)}</div>
+                <div class="text-[10px] font-mono text-slate-400 truncate">${d.pieceStyle} • ${d.boardTexture}</div>
+              </div>
+            </button>
+            ${removable ? `<button onclick="App.deleteSavedDesign('${d.id}')" class="btn-ghost px-2 py-1 rounded-lg text-[11px] text-rose-300">✕</button>` : `<span class="text-[10px] font-mono text-sky-400">Apply</span>`}
+          </div>`;
+
+        document.getElementById('savedCustomGrid').innerHTML = this.savedDesigns.length
+          ? this.savedDesigns.map(d => cardHTML(d, true)).join('')
+          : `<div class="col-span-full text-xs text-slate-400 bg-slate-950/60 rounded-xl p-4 text-center border border-slate-800">No custom designs saved yet. Customize pieces & board in the Style tab and click <strong>Save Design</strong>.</div>`;
+
+        document.getElementById('builtInGrid').innerHTML = BUILT_IN_DESIGNS.map(d => cardHTML(d, false)).join('');
+
+        document.getElementById('historyList').innerHTML = this.history.length
+          ? this.history.map((m, i) => `
+              <div class="rounded-xl p-3 bg-slate-950/70 border border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div>
+                  <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-sky-300 mr-1.5">${m.mode}</span>
+                  <strong>${this.escapeHTML(m.white)}</strong> vs <strong>${this.escapeHTML(m.black)}</strong>
+                  <span class="text-slate-400 ml-2">${m.date}</span>
+                </div>
+                <div class="flex items-center gap-2">
+                  <span class="font-mono font-bold text-amber-300">${m.result}</span>
+                  <button onclick="App.copyText(App.history[${i}].pgn, 'PGN copied!')" class="btn-ghost px-2 py-1 rounded text-[10px]">PGN</button>
+                </div>
+              </div>`).join('')
+          : `<div class="text-xs text-slate-400 text-center py-4">Finish a game to record your match history.</div>`;
+      },
+
+      findDesign(id) {
+        return this.savedDesigns.find(x => x.id === id) || BUILT_IN_DESIGNS.find(x => x.id === id) || BUILT_IN_DESIGNS[0];
+      },
+
+      /* ------------------ ONLINE & FRIEND MULTIPLAYER ACTIONS ------------------ */
+      createFriendRoom() {
+        const tc = document.getElementById('friendTimeSelect').value;
+        if (window.NexusOnline) window.NexusOnline.createRoom(tc);
+      },
+
+      joinFriendRoom() {
+        const code = (document.getElementById('joinCodeInp').value || '').trim().toUpperCase();
+        if (!code) { this.toast('Enter a room code first.', 'warn'); return; }
+        if (window.NexusOnline) window.NexusOnline.joinRoomByCode(code);
+      },
+
+      quickMatchClick() {
+        setTimeout(() => { if (!this.matchmaking) this.toggleMatchmaking(); }, 150);
+      },
+
+      toggleMatchmaking() {
+        if (!window.NexusOnline) return;
+        if (this.matchmaking) this.cancelMatchmaking();
+        else window.NexusOnline.joinMatchmaking(document.getElementById('mmTimeSelect').value);
+      },
+
+      cancelMatchmaking() {
+        if (window.NexusOnline) window.NexusOnline.leaveMatchmaking();
+      },
+
+      refreshOnlineRooms() {
+        if (window.NexusOnline) window.NexusOnline.refresh();
+        this.renderOpenRooms();
+      },
+
+      copyInviteLink() {
+        if (!this.roomCode) return;
+        const link = `${window.location.href.split('#')[0]}#room=${this.roomCode}`;
+        this.copyText(`Play Chess with me! Room Code: ${this.roomCode} | ${link}`, 'Invite code & link copied!');
+      },
+
+      sendChat() {
+        const inp = document.getElementById('chatInp');
+        const txt = (inp.value || '').trim();
+        if (!txt || !window.NexusOnline) return;
+        inp.value = '';
+        window.NexusOnline.sendChat(txt);
+      },
+
+      renderChat(msgs) {
+        const host = document.getElementById('chatLog');
+        if (!host) return;
+        host.innerHTML = (msgs || []).map(m => `<div><strong class="text-sky-300">${this.escapeHTML(m.name)}:</strong> <span class="text-slate-200">${this.escapeHTML(m.text)}</span></div>`).join('');
+        host.scrollTop = host.scrollHeight;
+      },
+
+      renderOpenRooms() {
+        const host = document.getElementById('openRoomsList');
+        if (!host) return;
+        if (!this.roomsCache.length) {
+          host.innerHTML = `<div class="text-xs text-slate-400 bg-slate-950/60 border border-slate-800 rounded-xl p-4 text-center">No open rooms yet. Click <strong>Create Room</strong> above to invite a friend!</div>`;
+          return;
+        }
+        host.innerHTML = this.roomsCache.map(r => {
+          const isMine = r.whiteUid === this.user.uid || r.blackUid === this.user.uid;
+          return `
+            <div class="rounded-xl p-3 bg-slate-950/75 border border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div>
+                <span class="font-mono font-bold text-sky-300 mr-2">${r.code}</span>
+                <span class="text-white font-semibold">${this.escapeHTML(r.whiteName || 'White')}</span>
+                <span class="text-slate-400">vs ${this.escapeHTML(r.blackName || 'Waiting...')}</span>
+                <span class="text-[10px] font-mono ml-2 px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">${r.timeControl}</span>
+              </div>
+              <div class="flex gap-1.5">
+                ${isMine ? `<button onclick="window.NexusOnline.enterRoom('${r.id}')" class="btn-primary px-3 py-1.5 rounded-lg font-bold text-white">Reconnect</button>` :
+                  (r.status === 'waiting' ? `<button onclick="window.NexusOnline.joinRoomByCode('${r.code}')" class="btn-accent px-3 py-1.5 rounded-lg font-bold text-slate-950">Join</button>` : `<span class="text-[11px] text-slate-400 font-mono">In Progress</span>`)}
+              </div>
+            </div>`;
+        }).join('');
+      },
+
+      /* ------------------ ZERO-SETUP LOCAL-LINK MULTIPLAYER FALLBACK ------------------ */
+      enableLocalLink() {
+        const uid = 'p_' + Math.random().toString(36).slice(2, 10);
+        const ROOM_KEY = 'nexus_chess_rooms_v1';
+        const MM_KEY = 'nexus_chess_mm_v1';
+        const bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('nexus_chess_sync') : null;
+        const read = (k) => { try { return JSON.parse(localStorage.getItem(k) || '{}'); } catch { return {}; } };
+        const write = (k, obj) => {
+          try { localStorage.setItem(k, JSON.stringify(obj)); } catch {}
+          if (bc) bc.postMessage({ k, t: Date.now() });
+        };
+        const genCode = () => Array.from({ length: 6 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
+
+        let activeRoomId = null;
+        let activeData = null;
+
+        const sync = () => {
+          const map = read(ROOM_KEY);
+          App.roomsCache = Object.values(map).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 15);
+          App.renderOpenRooms();
+
+          if (activeRoomId && map[activeRoomId] && App.mode === 'online') {
+            const d = map[activeRoomId];
+            activeData = d;
+            const catchup = App.engine.history.length === 0 && (d.moves || []).length > 1;
+            if ((d.moves || []).length > App.engine.history.length) {
+              const fresh = new ChessEngine();
+              for (const mv of d.moves) fresh.makeUCIMove(mv.uci);
+              App.engine = fresh;
+              App.renderBoard(catchup ? { silent: true } : false);
+              if (!catchup) SoundFX.move();
+            }
+            App.whiteName = d.whiteName || 'White';
+            App.blackName = d.blackName || 'Waiting for Friend...';
+            if (!d.unlimited) { App.clocks.w = d.whiteMs; App.clocks.b = d.blackMs; }
+
+            const banner = document.getElementById('statusBanner');
+            if (d.drawOfferBy && d.drawOfferBy !== uid && d.status === 'playing') {
+              banner.classList.remove('hidden');
+              document.getElementById('statusBannerText').textContent = 'Opponent offered a draw!';
+              document.getElementById('statusBannerActions').innerHTML = `
+                <button onclick="window.NexusOnline.respondDraw(true)" class="btn-primary px-2.5 py-1 rounded-lg text-[11px] font-bold text-white">Accept ½</button>
+                <button onclick="window.NexusOnline.respondDraw(false)" class="btn-ghost px-2.5 py-1 rounded-lg text-[11px]">Decline</button>`;
+            } else if (d.status === 'waiting') {
+              banner.classList.remove('hidden');
+              document.getElementById('statusBannerText').textContent = `Waiting for friend to join Room ${d.code} (open another tab to test live!)`;
+              document.getElementById('statusBannerActions').innerHTML = `<button onclick="App.copyInviteLink()" class="btn-ghost px-2.5 py-1 rounded-lg text-[11px]">Copy Invite</button>`;
+            } else {
+              banner.classList.add('hidden');
+            }
+
+            if (d.status === 'finished' && !App.engine.isGameOver()) {
+              App.engine.forceEnd(d.winner ? 'resigned' : 'draw', d.winner || null, d.endReason || 'Ended');
+              App.onGameOver();
+            }
+            App.renderChat(d.chat || []);
+            App.updateHUD();
+          }
+
+          if (App.matchmaking) {
+            const mm = read(MM_KEY);
+            const me = mm[uid];
+            if (me?.matchedRoomId) {
+              window.NexusOnline.leaveMatchmaking();
+              window.NexusOnline.enterRoom(me.matchedRoomId);
+            } else {
+              const opp = Object.values(mm).find(x => x.uid !== uid && !x.matchedRoomId && (Date.now() - x.ts < 30000));
+              if (opp && uid < opp.uid) {
+                const code = genCode(), rid = 'rm_' + Date.now();
+                const tc = App.parseTime(me?.tc || '600+0');
+                const rooms = read(ROOM_KEY);
+                rooms[rid] = {
+                  id: rid, code, timeControl: me?.tc || '600+0', status: 'playing',
+                  whiteUid: uid, whiteName: App.user.name, blackUid: opp.uid, blackName: opp.name,
+                  moves: [], whiteMs: tc.w, blackMs: tc.b, incMs: tc.inc, unlimited: tc.unlimited,
+                  chat: [{ name: 'SYSTEM', text: 'Opponent found! Match started.' }], updatedAt: Date.now()
+                };
+                write(ROOM_KEY, rooms);
+                mm[uid].matchedRoomId = rid;
+                mm[opp.uid].matchedRoomId = rid;
+                write(MM_KEY, mm);
+                window.NexusOnline.leaveMatchmaking();
+                window.NexusOnline.enterRoom(rid);
+              }
+            }
+          }
+        };
+
+        if (bc) bc.onmessage = sync;
+        window.addEventListener('storage', sync);
+
+        window.NexusOnline = {
+          refresh: sync,
+          syncProfile() {}, saveDesign() {}, deleteDesign() {},
+
+          createRoom(tcStr) {
+            const code = genCode(), id = 'rm_' + Date.now(), tc = App.parseTime(tcStr);
+            const rooms = read(ROOM_KEY);
+            rooms[id] = {
+              id, code, timeControl: tcStr, status: 'waiting',
+              whiteUid: uid, whiteName: App.user.name, blackUid: null, blackName: null,
+              moves: [], whiteMs: tc.w, blackMs: tc.b, incMs: tc.inc, unlimited: tc.unlimited,
+              chat: [{ name: 'SYSTEM', text: `Room ${code} created. Share the code to play!` }],
+              updatedAt: Date.now()
+            };
+            write(ROOM_KEY, rooms);
+            App.copyText(code, `Room ${code} created & copied!`);
+            this.enterRoom(id);
+          },
+
+          joinRoomByCode(code) {
+            const rooms = read(ROOM_KEY);
+            const r = Object.values(rooms).find(x => x.code === code.toUpperCase());
+            if (!r) { App.toast(`Room "${code}" not found.`, 'error'); return; }
+            if (r.whiteUid !== uid && !r.blackUid) {
+              r.blackUid = uid; r.blackName = App.user.name; r.status = 'playing'; r.updatedAt = Date.now();
+              rooms[r.id] = r; write(ROOM_KEY, rooms);
+            }
+            this.enterRoom(r.id);
+          },
+
+          enterRoom(roomId) {
+            const r = read(ROOM_KEY)[roomId];
+            if (!r) return;
+            activeRoomId = roomId; activeData = r;
+            const myColor = r.whiteUid === uid ? 'w' : (r.blackUid === uid ? 'b' : 'none');
+            App.setTab('play');
+            App.startMatch('online', {
+              playerColor: myColor, whiteName: r.whiteName || 'White', blackName: r.blackName || 'Waiting...',
+              timeControl: r.timeControl, roomCode: r.code, roomId
+            });
+            App.roomUnsub = () => { activeRoomId = null; };
+            sync();
+          },
+
+          canMove(engine) {
+            if (!activeData || activeData.status !== 'playing') return false;
+            return (engine.turn === 'w' && activeData.whiteUid === uid) || (engine.turn === 'b' && activeData.blackUid === uid);
+          },
+
+          async submitMove(rec, clocks) {
+            const rooms = read(ROOM_KEY), d = rooms[activeRoomId];
+            if (!d) throw new Error('Room missing');
+            const verify = new ChessEngine();
+            for (const m of (d.moves || [])) verify.makeUCIMove(m.uci);
+            const ok = verify.makeUCIMove(rec.uci);
+            if (!ok) throw new Error('Illegal move');
+            d.moves = [...(d.moves || []), { uci: rec.uci, san: ok.san, uid }];
+            d.whiteMs = clocks.w; d.blackMs = clocks.b; d.drawOfferBy = null;
+            if (verify.isGameOver()) { d.status = 'finished'; d.winner = verify.winner || null; d.endReason = verify.endReason || null; }
+            d.updatedAt = Date.now();
+            rooms[activeRoomId] = d;
+            write(ROOM_KEY, rooms);
+            sync();
+          },
+
+          offerDraw() {
+            const rooms = read(ROOM_KEY), d = rooms[activeRoomId];
+            if (!d) return;
+            d.drawOfferBy = uid; d.updatedAt = Date.now();
+            rooms[activeRoomId] = d; write(ROOM_KEY, rooms); sync();
+          },
+
+          respondDraw(accept) {
+            const rooms = read(ROOM_KEY), d = rooms[activeRoomId];
+            if (!d) return;
+            d.drawOfferBy = null;
+            if (accept) { d.status = 'finished'; d.winner = null; d.endReason = 'Draw by Agreement'; }
+            d.updatedAt = Date.now();
+            rooms[activeRoomId] = d; write(ROOM_KEY, rooms); sync();
+          },
+
+          finishRoom(winner, reason) {
+            const rooms = read(ROOM_KEY), d = rooms[activeRoomId];
+            if (!d) return;
+            d.status = 'finished'; d.winner = winner; d.endReason = reason; d.updatedAt = Date.now();
+            rooms[activeRoomId] = d; write(ROOM_KEY, rooms); sync();
+          },
+
+          sendChat(text) {
+            const rooms = read(ROOM_KEY), d = rooms[activeRoomId];
+            if (!d) return;
+            d.chat = [...(d.chat || []).slice(-35), { name: App.user.name, text: String(text).slice(0, 140) }];
+            d.updatedAt = Date.now();
+            rooms[activeRoomId] = d; write(ROOM_KEY, rooms); sync();
+          },
+
+          joinMatchmaking(tc) {
+            App.matchmaking = true;
+            document.getElementById('mmStartBtn').classList.add('hidden');
+            document.getElementById('mmQueueBox').classList.remove('hidden');
+            const mm = read(MM_KEY);
+            mm[uid] = { uid, name: App.user.name, tc, matchedRoomId: null, ts: Date.now() };
+            write(MM_KEY, mm);
+            sync();
+          },
+
+          leaveMatchmaking() {
+            App.matchmaking = false;
+            document.getElementById('mmStartBtn')?.classList.remove('hidden');
+            document.getElementById('mmQueueBox')?.classList.add('hidden');
+            const mm = read(MM_KEY);
+            delete mm[uid];
+            write(MM_KEY, mm);
+          }
+        };
+
+        this.setNetworkStatus('local_link', uid);
+        sync();
+      },
+
+      /* ------------------ UTILITY MODALS, TOASTS & CLIPBOARD ------------------ */
+      toast(msg, type = 'info') {
+        const host = document.getElementById('toastHost');
+        const el = document.createElement('div');
+        const tone = {
+          info: 'border-sky-400/50 bg-slate-900/95 text-sky-100',
+          success: 'border-emerald-400/60 bg-emerald-950/90 text-emerald-100',
+          warn: 'border-amber-400/60 bg-amber-950/90 text-amber-100',
+          error: 'border-rose-400/60 bg-rose-950/90 text-rose-100'
+        }[type] || 'border-sky-400/50 bg-slate-900/95 text-sky-100';
+        el.className = `fade-in pointer-events-auto px-3.5 py-2.5 rounded-xl border text-xs shadow-xl backdrop-blur-md ${tone}`;
+        el.textContent = msg;
+        host.appendChild(el);
+        setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity 0.22s'; setTimeout(() => el.remove(), 240); }, 3000);
+      },
+
+      openModal(html) {
+        const host = document.getElementById('modalHost');
+        document.getElementById('modalCard').innerHTML = html;
+        host.classList.remove('hidden');
+        host.classList.add('flex');
+        host.onclick = (e) => { if (e.target === host) this.closeModal(); };
+      },
+
+      closeModal() {
+        const host = document.getElementById('modalHost');
+        host.classList.add('hidden');
+        host.classList.remove('flex');
+      },
+
+      openConfirm(title, message, onConfirm) {
+        this._confirmFn = onConfirm;
+        this.openModal(`
+          <div class="space-y-4">
+            <h3 class="font-bold text-lg text-white">${title}</h3>
+            <p class="text-xs text-slate-300">${message}</p>
+            <div class="flex gap-2 justify-end">
+              <button onclick="App.closeModal()" class="btn-ghost px-4 py-2 rounded-xl text-xs">Cancel</button>
+              <button onclick="App.closeModal(); App._confirmFn && App._confirmFn();" class="btn-primary px-5 py-2 rounded-xl text-xs font-bold text-white">Confirm</button>
+            </div>
+          </div>
+        `);
+      },
+
+      copyText(text, okMsg = 'Copied!') {
+        if (!text) return;
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        let ok = false;
+        try { ok = document.execCommand('copy'); } catch {}
+        ta.remove();
+        if (ok) this.toast(okMsg, 'success');
+        else if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(() => this.toast(okMsg, 'success')).catch(() => this.toast('Please copy manually.', 'warn'));
+        else this.toast('Please copy manually.', 'warn');
+      },
+
+      escapeHTML(s) {
+        return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      }
+    };
+
+    window.App = App;
+    window.ChessEngine = ChessEngine;
+    window.SoundFX = SoundFX;
+
+    window.onload = function () {
+      App.init();
+    };
+  </script>
+
+  <!-- ===================================================================== -->
+  <!-- REAL-TIME FIREBASE CLOUD MULTIPLAYER (Auto-fallbacks to Local-Link!)  -->
+  <!-- ===================================================================== -->
+  <script type="module">
+    async function initCloud() {
+      if (typeof __firebase_config === 'undefined' || !__firebase_config) {
+        if (window.App) window.App.enableLocalLink();
+        return;
+      }
+      try {
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'nexus-chess-modern';
+        const cfg = JSON.parse(__firebase_config);
+        const [
+          { initializeApp },
+          { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged },
+          { getFirestore, doc, setDoc, addDoc, updateDoc, deleteDoc, onSnapshot, collection, runTransaction }
+        ] = await Promise.all([
+          import('https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js'),
+          import('https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js'),
+          import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js')
+        ]);
+
+        const fb = initializeApp(cfg);
+        const auth = getAuth(fb);
+        const db = getFirestore(fb);
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) await signInWithCustomToken(auth, __initial_auth_token);
+        else await signInAnonymously(auth);
+
+        let user = auth.currentUser;
+        let activeRoomData = null;
+        let roomUnsub = null;
+        let mmUnsub = null;
+        let subUid = null;
+        let pubSub = false;
+        const genCode = () => Array.from({ length: 6 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
+
+        onAuthStateChanged(auth, (u) => {
+          user = u;
+          if (!u) { window.App.enableLocalLink(); return; }
+          window.App.setNetworkStatus('cloud', u.uid);
+          if (subUid !== u.uid) {
+            subUid = u.uid;
+            onSnapshot(collection(db, 'artifacts', appId, 'users', u.uid, 'designs'), (snap) => {
+              const items = [];
+              snap.forEach(d => items.push({ ...d.data(), id: d.id, builtIn: false }));
+              items.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+              if (items.length) {
+                window.App.savedDesigns = items;
+                if (window.App.tab === 'saved') window.App.renderSavedView();
+              }
+            });
+          }
+          if (!pubSub) {
+            pubSub = true;
+            onSnapshot(collection(db, 'artifacts', appId, 'public', 'data', 'rooms'), (snap) => {
+              const list = [];
+              snap.forEach(d => list.push({ ...d.data(), id: d.id }));
+              list.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+              window.App.roomsCache = list.slice(0, 20);
+              window.App.renderOpenRooms();
+            });
+          }
+        });
+
+        window.NexusOnline = {
+          refresh() { window.App.renderOpenRooms(); },
+          async syncProfile() {
+            if (!user) return;
+            await setDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'profile', 'main'), {
+              name: window.App.user.name, wins: window.App.user.wins, draws: window.App.user.draws, losses: window.App.user.losses, updatedAt: Date.now()
+            }, { merge: true }).catch(() => {});
+          },
+          async saveDesign(d) {
+            if (!user) return;
+            await setDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'designs', d.id), { ...d, updatedAt: Date.now() }).catch(() => {});
+          },
+          async deleteDesign(id) {
+            if (!user) return;
+            await deleteDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'designs', id)).catch(() => {});
+          },
+
+          async createRoom(timeControl) {
+            if (!user) return;
+            const code = genCode(), tc = window.App.parseTime(timeControl);
+            const ref = await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'rooms'), {
+              code, timeControl, status: 'waiting',
+              whiteUid: user.uid, whiteName: window.App.user.name, blackUid: null, blackName: null,
+              moves: [], whiteMs: tc.w, blackMs: tc.b, incMs: tc.inc, unlimited: tc.unlimited,
+              chat: [{ name: 'SYSTEM', text: `Room ${code} created. Share the code with your friend!` }],
+              updatedAt: Date.now()
+            });
+            window.App.copyText(code, `Room ${code} created & copied!`);
+            this.enterRoom(ref.id);
+          },
+
+          async joinRoomByCode(code) {
+            if (!user) return;
+            const found = window.App.roomsCache.find(r => r.code === code.toUpperCase());
+            if (!found) { window.App.toast(`Room "${code}" not found.`, 'error'); return; }
+            const ref = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', found.id);
+            await runTransaction(db, async (tx) => {
+              const snap = await tx.get(ref);
+              if (!snap.exists()) return;
+              const d = snap.data();
+              if (d.whiteUid !== user.uid && !d.blackUid) {
+                tx.update(ref, { blackUid: user.uid, blackName: window.App.user.name, status: 'playing', updatedAt: Date.now() });
+              }
+            });
+            this.enterRoom(found.id);
+          },
+
+          enterRoom(roomId) {
+            if (!user) return;
+            if (roomUnsub) { roomUnsub(); roomUnsub = null; }
+            const ref = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', roomId);
+            let started = false;
+            roomUnsub = onSnapshot(ref, (snap) => {
+              if (!snap.exists()) return;
+              const d = snap.data();
+              activeRoomData = { ...d, id: roomId };
+
+              if (!started) {
+                started = true;
+                const myColor = d.whiteUid === user.uid ? 'w' : (d.blackUid === user.uid ? 'b' : 'none');
+                window.App.setTab('play');
+                window.App.startMatch('online', {
+                  playerColor: myColor, whiteName: d.whiteName || 'White', blackName: d.blackName || 'Waiting...',
+                  timeControl: d.timeControl, roomCode: d.code, roomId
+                });
+                window.App.roomUnsub = () => { if (roomUnsub) { roomUnsub(); roomUnsub = null; } };
+              }
+
+              const catchup = window.App.engine.history.length === 0 && (d.moves || []).length > 1;
+              if ((d.moves || []).length > window.App.engine.history.length) {
+                const fresh = new window.ChessEngine();
+                for (const m of d.moves) fresh.makeUCIMove(m.uci);
+                window.App.engine = fresh;
+                window.App.renderBoard(catchup ? { silent: true } : false);
+                if (!catchup) window.SoundFX.move();
+              }
+              window.App.whiteName = d.whiteName || 'White';
+              window.App.blackName = d.blackName || 'Waiting...';
+              if (!d.unlimited) { window.App.clocks.w = d.whiteMs; window.App.clocks.b = d.blackMs; }
+
+              const banner = document.getElementById('statusBanner');
+              if (d.drawOfferBy && d.drawOfferBy !== user.uid && d.status === 'playing') {
+                banner.classList.remove('hidden');
+                document.getElementById('statusBannerText').textContent = 'Opponent offered a draw!';
+                document.getElementById('statusBannerActions').innerHTML = `
+                  <button onclick="window.NexusOnline.respondDraw(true)" class="btn-primary px-2.5 py-1 rounded-lg text-[11px] font-bold text-white">Accept ½</button>
+                  <button onclick="window.NexusOnline.respondDraw(false)" class="btn-ghost px-2.5 py-1 rounded-lg text-[11px]">Decline</button>`;
+              } else if (d.status === 'waiting') {
+                banner.classList.remove('hidden');
+                document.getElementById('statusBannerText').textContent = `Waiting for friend to join Room ${d.code}...`;
+                document.getElementById('statusBannerActions').innerHTML = `<button onclick="App.copyInviteLink()" class="btn-ghost px-2.5 py-1 rounded-lg text-[11px]">Copy Invite</button>`;
+              } else {
+                banner.classList.add('hidden');
+              }
+
+              if (d.status === 'finished' && !window.App.engine.isGameOver()) {
+                window.App.engine.forceEnd(d.winner ? 'resigned' : 'draw', d.winner || null, d.endReason || 'Ended');
+                window.App.onGameOver();
+              }
+              window.App.renderChat(d.chat || []);
+              window.App.updateHUD();
+            });
+          },
+
+          canMove(engine) {
+            if (!user || !activeRoomData || activeRoomData.status !== 'playing') return false;
+            return (engine.turn === 'w' && activeRoomData.whiteUid === user.uid) || (engine.turn === 'b' && activeRoomData.blackUid === user.uid);
+          },
+
+          async submitMove(rec, clocks) {
+            if (!user || !activeRoomData) return;
+            const ref = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', activeRoomData.id);
+            await runTransaction(db, async (tx) => {
+              const snap = await tx.get(ref);
+              if (!snap.exists()) throw new Error('Room missing');
+              const d = snap.data();
+              const verify = new window.ChessEngine();
+              for (const mv of (d.moves || [])) verify.makeUCIMove(mv.uci);
+              const ok = verify.makeUCIMove(rec.uci);
+              if (!ok) throw new Error('Illegal move');
+              const moves = [...(d.moves || []), { uci: rec.uci, san: ok.san, uid: user.uid }];
+              tx.update(ref, {
+                moves, whiteMs: clocks.w, blackMs: clocks.b, drawOfferBy: null,
+                status: verify.isGameOver() ? 'finished' : 'playing',
+                winner: verify.winner || null, endReason: verify.endReason || null, updatedAt: Date.now()
+              });
+            });
+          },
+
+          async offerDraw() {
+            if (!user || !activeRoomData) return;
+            await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'rooms', activeRoomData.id), { drawOfferBy: user.uid, updatedAt: Date.now() });
+          },
+
+          async respondDraw(accept) {
+            if (!user || !activeRoomData) return;
+            const ref = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', activeRoomData.id);
+            if (accept) await updateDoc(ref, { status: 'finished', winner: null, endReason: 'Draw by Agreement', drawOfferBy: null, updatedAt: Date.now() });
+            else await updateDoc(ref, { drawOfferBy: null, updatedAt: Date.now() });
+          },
+
+          async finishRoom(winner, reason) {
+            if (!user || !activeRoomData) return;
+            await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'rooms', activeRoomData.id), { status: 'finished', winner, endReason: reason, updatedAt: Date.now() });
+          },
+
+          async sendChat(text) {
+            if (!user || !activeRoomData) return;
+            const ref = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', activeRoomData.id);
+            await runTransaction(db, async (tx) => {
+              const snap = await tx.get(ref);
+              if (!snap.exists()) return;
+              const prev = snap.data().chat || [];
+              tx.update(ref, { chat: [...prev.slice(-35), { name: window.App.user.name, text: String(text).slice(0, 140) }], updatedAt: Date.now() });
+            });
+          },
+
+          async joinMatchmaking(timeControl) {
+            if (!user) return;
+            window.App.matchmaking = true;
+            document.getElementById('mmStartBtn').classList.add('hidden');
+            document.getElementById('mmQueueBox').classList.remove('hidden');
+            const mmCol = collection(db, 'artifacts', appId, 'public', 'data', 'matchmaking');
+            const myRef = doc(db, 'artifacts', appId, 'public', 'data', 'matchmaking', user.uid);
+            await setDoc(myRef, { uid: user.uid, name: window.App.user.name, timeControl, matchedRoomId: null, ts: Date.now() });
+
+            if (mmUnsub) mmUnsub();
+            mmUnsub = onSnapshot(mmCol, async (snap) => {
+              if (!window.App.matchmaking) return;
+              const list = [];
+              snap.forEach(d => list.push(d.data()));
+              const me = list.find(x => x.uid === user.uid);
+              if (me?.matchedRoomId) { this.leaveMatchmaking(); this.enterRoom(me.matchedRoomId); return; }
+              const opp = list.find(x => x.uid !== user.uid && x.timeControl === timeControl && !x.matchedRoomId);
+              if (opp && user.uid < opp.uid) {
+                const code = genCode(), tc = window.App.parseTime(timeControl);
+                const rRef = await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'rooms'), {
+                  code, timeControl, status: 'playing', whiteUid: user.uid, whiteName: window.App.user.name, blackUid: opp.uid, blackName: opp.name,
+                  moves: [], whiteMs: tc.w, blackMs: tc.b, incMs: tc.inc, unlimited: tc.unlimited,
+                  chat: [{ name: 'SYSTEM', text: 'Matchmaking opponent found! Good luck!' }], updatedAt: Date.now()
+                });
+                await updateDoc(myRef, { matchedRoomId: rRef.id });
+                await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'matchmaking', opp.uid), { matchedRoomId: rRef.id });
+              }
+            });
+          },
+
+          async leaveMatchmaking() {
+            window.App.matchmaking = false;
+            document.getElementById('mmStartBtn')?.classList.remove('hidden');
+            document.getElementById('mmQueueBox')?.classList.add('hidden');
+            if (mmUnsub) { mmUnsub(); mmUnsub = null; }
+            if (user) await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'matchmaking', user.uid)).catch(() => {});
+          }
+        };
+      } catch (err) {
+        console.warn('Cloud init skipped, using Local-Link:', err);
+        if (window.App) window.App.enableLocalLink();
+      }
+    }
+
+    initCloud();
+  </script>
+</body>
+</html>
